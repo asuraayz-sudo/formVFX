@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.76.1
+
+### Fixed
+
+- The macOS desktop build: the frozen engine could not unpack, because the bundled `python` folder clashed with the Python library file `Python` on the case-insensitive Mac disk, so `--selfcheck` exited 255 on both Apple silicon and Intel. The folder now ships as `formvfx_python`. Present since 0.71.0; Windows and Linux were not affected.
+
 ## 0.76.0
 
 The release that completes the upgrade plan begun in 0.67.0: the rest of Phase 2 (0.73.0), Phase 3 (0.72.0), Phase 4 (0.74.0, 0.75.0) and Phase 5 (this release).
