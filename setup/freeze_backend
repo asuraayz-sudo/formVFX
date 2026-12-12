@@ -19,7 +19,7 @@ pyinstaller --noconfirm --clean --onefile "${extra[@]}" --name formvfx-engine \
   --add-data "$FORMVFX_ROOT/backend/app/agent/templates${sep}agent_templates" \
   --add-data "$FORMVFX_ROOT/.claude/skills${sep}skills" \
   --add-data "$FORMVFX_ROOT/presets${sep}presets" \
-  --add-data "$FORMVFX_ROOT/python${sep}python" \
+  --add-data "$FORMVFX_ROOT/python${sep}formvfx_python" \
   --add-data "$FORMVFX_ROOT/THIRD-PARTY-NOTICES.txt${sep}." \
   --collect-all fvx_core --collect-submodules app --collect-submodules uvicorn --collect-submodules keyring \
   "$FORMVFX_ROOT/backend/formvfx_engine.py"

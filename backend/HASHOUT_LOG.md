@@ -31,6 +31,7 @@ Living context for the engine service. Code carries almost no comments; the reas
 
 ## Facts that bit
 
+- (0.76.1) A one-file macOS engine puts the Python library at the bundle root as a file named `Python`. A data folder named `python` clashes with it on the case-insensitive Mac disk, unpacking fails ("Failed to create parent directory structure") and the self-check exits 255. The formvfx package therefore ships as `formvfx_python`, which `python_run.package_dir` reads; the repo folder keeps its name. No bundle destination may share a name, in any case, with something PyInstaller puts at the root.
 - Unknown parameters in `execute` are ignored by the engine, not rejected.
 - `prop.set` takes menu values as 0-based indices only; option names fail.
 - Giving a vec3 transform property two values sets z to 0 (scale z 0 matters once a layer turns 3D).
