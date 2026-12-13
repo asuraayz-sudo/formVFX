@@ -7,6 +7,7 @@ import { icon } from '../ui/icons';
 import { contextMenu, type PopupEntry } from '../ui/popup';
 import { openLayerMenu, selectForMenu } from '../ui/layer-menu';
 import { PropEditor } from '../ui/prop-editor';
+import { MULTI_LABEL, multiKeys } from '../ui/multi-edit';
 import { promptName } from '../ui/dialogs';
 import { GraphView } from './graph';
 import { PeakCache } from '../engine/peaks';
@@ -51,8 +52,8 @@ type Reveal = { layers: Set<number>; test: (p: PropNode, path: string[]) => bool
 
 type TDrag =
   | { kind: 'cti' }
-  | { kind: 'bar'; layer: number; mode: 'move' | 'in' | 'out'; t0: number; in0: number; out0: number; applied: number; merge: string }
-  | { kind: 'keys'; t0: number; applied: number; merge: string }
+  | { kind: 'bar'; layer: number; mode: 'move' | 'in' | 'out'; t0: number; in0: number; out0: number; applied: number; merge: string; stop?: () => void }
+  | { kind: 'keys'; t0: number; applied: number; merge: string; layer: number; multi: boolean | null; stop?: () => void }
   | { kind: 'box'; x0: number; y0: number; x1: number; y1: number; add: boolean }
   | { kind: 'work'; side: 'start' | 'end' | 'both'; t0: number; a0: number; b0: number; merge: string }
   | { kind: 'pan'; x0: number; start0: number };
@@ -126,6 +127,7 @@ export class TimelinePanel implements Panel {
       <div class="fx-tl-foot">
         <button class="cv-icon-btn" type="button" data-act="modes" title="Switches or Modes: swap the layer switch columns for the Mode and Track Matte columns (F4)" aria-label="Toggle Switches and Modes columns">${icon('sliders', 14)}</button>
         <button class="cv-icon-btn" type="button" data-act="graph" title="Graph Editor: see how a value or its speed changes over time as a curve (Shift+F3)" aria-label="Graph Editor" data-automation-id="timeline.graphToggle">${icon('graph', 14)}</button>
+        <button class="fx-tl-multi" type="button" data-act="multi" title="Multi-Edit: how a change spreads over several selected layers. While dragging, C picks the next mode, Ctrl+C the previous one, and Up or Down changes its setting" aria-label="Multi-Edit mode" data-automation-id="timeline.multiEdit">Multi-Edit: Uniform</button>
         <span class="fx-tl-flex"></span>
         <button class="cv-icon-btn" type="button" data-act="zoomOut" title="Zoom out: see more time at once (Alt + mouse wheel also zooms)" aria-label="Zoom out in time">${icon('minus', 14)}</button>
         <input class="fx-tl-zoom" type="range" min="0" max="100" value="0" title="Drag to zoom the timeline in or out" aria-label="Timeline zoom" data-automation-id="timeline.zoom">
@@ -295,6 +297,7 @@ export class TimelinePanel implements Panel {
         const a = b.dataset.act;
         if (a === 'modes') this.toggleModes();
         if (a === 'graph') this.toggleGraph();
+        if (a === 'multi') this.multiMenu(b);
         if (a === 'zoomIn') this.setPps(this.pps * 1.5);
         if (a === 'zoomOut') this.setPps(this.pps / 1.5);
       });
@@ -374,8 +377,32 @@ export class TimelinePanel implements Panel {
     this.rebuild();
   }
 
+  private multiMenu(anchor: HTMLElement): void {
+    const m = this.ctx.store.state?.multiEdit;
+    if (!m) return;
+    const set = (p: Record<string, unknown>): void => void this.ctx.run('multiEdit.set', p);
+    const ask = async (label: string, key: 'multiplier' | 'frequency' | 'seed' | 'amplitude'): Promise<void> => {
+      const v = await promptName(label, String(m[key]), 'Set');
+      if (v === null || v.trim() === '' || !Number.isFinite(Number(v))) return;
+      set({ [key]: key === 'seed' ? Math.round(Number(v)) : Number(v) });
+    };
+    const r = anchor.getBoundingClientRect();
+    contextMenu(r.left, r.top, [
+      ...m.modes.map((mode) => ({ label: MULTI_LABEL[mode] ?? mode, checked: m.mode === mode, run: () => set({ mode }) })),
+      '-',
+      { label: 'Proportional (Linear keeps both ends still)', checked: m.proportional, run: () => set({ proportional: !m.proportional }) },
+      { label: 'Signed (Periodic and Random go both ways)', checked: m.signed, run: () => set({ signed: !m.signed }) },
+      '-',
+      { label: `Multiplier: ${m.multiplier}`, run: () => void ask('Multiply mode: each layer gets this times the one before', 'multiplier') },
+      { label: `Frequency: ${m.frequency}`, run: () => void ask('Periodic mode: waves per layer', 'frequency') },
+      { label: `Seed: ${m.seed}`, run: () => void ask('Random mode: seed', 'seed') },
+      { label: `Amplitude: ${m.amplitude}`, run: () => void ask('Random mode: amplitude', 'amplitude') },
+    ]);
+  }
+
   private onState(st: UiState): void {
     const comp = st.comp;
+    if (st.multiEdit) setText(q(this.el, '.fx-tl-multi'), `Multi-Edit: ${MULTI_LABEL[st.multiEdit.mode] ?? st.multiEdit.mode}`);
     setText(this.tc, comp ? timecode(st.time ?? 0, comp.frameRate, comp.displayStart) : '0:00:00:00');
     setText(q(this.el, '.fx-tl-frames'), comp ? `${framesLabel(st.time ?? 0, comp.frameRate)} (${comp.frameRate.toFixed(2)} fps)` : '');
     for (const b of Array.from(this.el.querySelectorAll<HTMLElement>('.fx-compsw'))) {
@@ -1224,7 +1251,7 @@ export class TimelinePanel implements Panel {
     if (key && row && row.kind === 'prop') {
       const ref = { layer: row.layer.id, prop: row.node.uid, time: key[4] };
       if (!key[1] || e.shiftKey) await this.ctx.run('keys.select', { keys: [ref], add: e.shiftKey, toggle: e.shiftKey && key[1] });
-      this.drag = { kind: 'keys', t0: this.xToT(x), applied: 0, merge: await this.ctx.gesture() };
+      this.drag = { kind: 'keys', t0: this.xToT(x), applied: 0, merge: await this.ctx.gesture(), layer: row.layer.id, multi: null };
       return;
     }
     if (row && row.kind === 'layer') {
@@ -1234,7 +1261,9 @@ export class TimelinePanel implements Panel {
       if (x >= x0 - 4 && x <= x1 + 4) {
         if (!l.selected) await this.ctx.run('layer.select', { layers: [l.id], toggle: e.shiftKey });
         const mode = Math.abs(x - x0) <= 5 ? 'in' : Math.abs(x - x1) <= 5 ? 'out' : 'move';
-        this.drag = { kind: 'bar', layer: l.id, mode, t0: this.xToT(x), in0: l.in, out0: l.out, applied: 0, merge: await this.ctx.gesture() };
+        const bar: Extract<TDrag, { kind: 'bar' }> = { kind: 'bar', layer: l.id, mode, t0: this.xToT(x), in0: l.in, out0: l.out, applied: 0, merge: await this.ctx.gesture() };
+        if (mode === 'move' && this.barLayers(l.id).length > 1) bar.stop = multiKeys(this.ctx, () => this.offsetBar(bar));
+        this.drag = bar;
         return;
       }
     }
@@ -1278,24 +1307,43 @@ export class TimelinePanel implements Panel {
     if (Math.abs(step) < 1e-6) return;
     d.applied = total;
     if (d.kind === 'keys') {
-      void this.ctx.run('keys.move', { delta: step, merge: d.merge }, true);
+      if (d.multi === null) {
+        d.multi = new Set((this.ctx.store.state?.selection.keys ?? []).map((k) => k.layer)).size > 1;
+        if (d.multi) d.stop = multiKeys(this.ctx, () => this.offsetKeys(d));
+      }
+      if (d.multi) this.offsetKeys(d);
+      else void this.ctx.run('keys.move', { delta: step, merge: d.merge }, true);
       return;
     }
     if (d.kind === 'bar') {
-      const st = this.ctx.store.state;
-      const ids = st?.selection.layers.includes(d.layer) ? st.selection.layers : [d.layer];
+      const ids = this.barLayers(d.layer);
       const row = this.ctx.store.layer(d.layer);
       if (!row) return;
-      if (d.mode === 'move') void this.ctx.run('layer.timing', { layers: ids, delta: step, merge: d.merge }, true);
+      if (d.mode === 'move' && ids.length > 1) this.offsetBar(d);
+      else if (d.mode === 'move') void this.ctx.run('layer.timing', { layers: ids, delta: step, merge: d.merge }, true);
       else if (d.mode === 'in') void this.ctx.run('layer.timing', { layers: [d.layer], in: this.snapTime(d.in0 + total), merge: d.merge }, true);
       else void this.ctx.run('layer.timing', { layers: [d.layer], out: this.snapTime(d.out0 + total), merge: d.merge }, true);
     }
+  }
+
+  private barLayers(layer: number): number[] {
+    const st = this.ctx.store.state;
+    return st?.selection.layers.includes(layer) ? st.selection.layers : [layer];
+  }
+
+  private offsetBar(d: Extract<TDrag, { kind: 'bar' }>): void {
+    void this.ctx.run('layer.offset', { layers: this.barLayers(d.layer), active: d.layer, delta: d.applied, merge: d.merge }, true);
+  }
+
+  private offsetKeys(d: Extract<TDrag, { kind: 'keys' }>): void {
+    void this.ctx.run('keys.transform', { timeOffset: d.applied, active: d.layer, merge: d.merge }, true);
   }
 
   private dragEnd(): void {
     const d = this.drag;
     this.drag = null;
     if (!d) return;
+    if (d.kind === 'bar' || d.kind === 'keys') d.stop?.();
     if (d.kind === 'box') {
       const t0 = Math.min(this.xToT(d.x0), this.xToT(d.x1));
       const t1 = Math.max(this.xToT(d.x0), this.xToT(d.x1));

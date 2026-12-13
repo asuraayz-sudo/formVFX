@@ -661,6 +661,30 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - `recipe.thumbnail`, `proc.valueKinds` and `proc.binding` were added to the backend's read set, so the thumbnails also load in a window that does not hold the window key (they were refused with "Only the formvfx window can do this" before).
 - Verified in a headless browser against a headless engine: the ten-node recipe's graph with four shader ports and the bound markers, the Procedural section with Rings and Tint Amount, and the Recipes list with 22 thumbnails. The flowchart double-click was not exercised in the browser. Not verified under CPU and network throttling.
 
+## Multi-Edit in the viewer and for keyframes (0.78.0)
+
+- Kind: feature. Logged: v0.78.0 · 2026-12-13. Refers to `src/panels/viewer.ts` (`multiOn`, `armMulti`, `sendMulti`, `setTransform`, the move, scale, rotate and axis drags, `up`) and `src/panels/timeline.ts` (the `keys` drag's `layer`, `multi` and `stop`, `offsetKeys`). The engine side is `native/fvx-core/HASHOUT_LOG.md` "Multi-Edit for the viewer and keyframes (0.78.0)".
+- **Viewer.** `multiOn(layer)` is true when more than one layer is selected and the dragged layer is among them. Move sends one `prop.multiSet` per pointer step with the dragged layer's value and a `deltas` entry per item (the screen delta through that item's `toParent`), merged into the drag's gesture. Scale and rotate go through `setTransform`, which picks `prop.set` or `prop.multiSet`. The axis drag sends the same step to every selected layer. `armMulti` attaches `multiKeys` for the drag's life and `sendMulti` keeps the last send, so C, Ctrl+C, Up and Down resend it under the new mode. `up` detaches it. The Pan Behind drag stays per layer, because it moves position to compensate the anchor.
+- **Keyframes.** On the first move of a key drag, `multi` is set from whether the selected keys span more than one layer, so a one-layer drag keeps using `keys.move`. A multi drag sends `keys.transform {timeOffset, active, merge}` with the total offset, so the engine recomputes from the start cache at every step and on C. `dragEnd` detaches the keys.
+- Verified in a headless browser against a headless engine with 10 layers selected: a viewer move in Linear (Y fell off from the dragged layer, X kept), Multiply with Down pressed twice mid-drag, a Relative rotation of 37 degrees on every layer, a key drag cycled from Linear to Multiply with C (first keys at 45, 26, 15, ... 0 frames), and Layer > Time > Reset Time Offset (all back to 1 s). No page errors. Not verified under CPU and network throttling.
+
+## Multi-Edit in the Timeline and the value editors (0.77.0)
+
+- Kind: feature. Logged: v0.77.0 · 2026-12-13. Refers to `src/panels/timeline.ts` (`multiMenu`, `barLayers`, `offsetBar`, the `bar` drag's `stop`), `src/ui/prop-editor.ts` (`multi`, `set`, `begin`, `end`), `src/ui/multi-edit.ts` (new), `src/engine/types.ts` (`MultiEdit`), and `src/styles/vfx.css` (`.fx-tl-multi`). The engine side is `native/fvx-core/HASHOUT_LOG.md` "Multi-Edit (0.77.0)".
+- **Footer button.** `.fx-tl-multi` sits after the Graph Editor button and reads "Multi-Edit: {mode}". `onState` writes it with `setText`, which touches the DOM only when the text changes. It has a fixed 19ch width, so a mode change never moves the zoom controls. Clicking it opens `contextMenu` with the seven modes as checked items, Proportional and Signed as toggles, and Multiplier, Frequency, Seed and Amplitude as items that open `promptName`. A plain menu needed no new popover.
+- **Layer bars.** A `move` drag on a layer that is part of a multi-layer selection sends `layer.offset {layers, active: dragged, delta: total since the drag began, merge}` on every move, instead of `layer.timing` with the step. A single layer, and the in and out trims, still use `layer.timing`. While such a drag is held, `multiKeys` listens on `window` in the capture phase:
+  - C sends `multiEdit.set {cycle: 1}`; Ctrl, Cmd or Shift with C sends `cycle: -1`.
+  - Up and Down send `nudge: ±1`.
+  - Each then re-sends the offset at the current total, so the layers change without the mouse moving. `preventDefault` keeps Ctrl+C from copying mid-drag. The listener goes in `dragEnd`.
+- **Value editors.** `PropEditor.set` sends `prop.multiSet` instead of `prop.set` when the property is one of several selected properties, or its layer is one of several selected layers. So the Timeline's value fields, Effect Controls and the Properties panel all multi-edit. During a scrub (`begin` to `end`), the same keys re-send the last value with the new mode or option.
+- **Window key.** A page that did not claim the window key is refused every write, `gesture.end` included. The first test page claimed the key, and later pages showed nothing moving until the server restarted.
+- Verified in a headless browser against a headless engine with 14 solids, all selected:
+  - The footer read "Multi-Edit: Uniform", and picking Linear from its menu changed it to "Multi-Edit: Linear".
+  - A 160 px drag of the top bar gave 48, 44, 41…, 4, 0 frames.
+  - The same drag with C pressed three times mid-drag ended in Multiply: 48, 24, 12, 6, 3, 2, 1, 0…, with the button following. One undo restored all 14.
+  - With Multiply 0.75, scrubbing the top layer's Position Y down to 240 gave 240, 315, 371, 413…, 533 across the stack.
+  - No page errors.
+
 ## Render Passes form (0.74.0)
 
 - Kind: feature. Logged: v0.74.0 · 2026-12-12. Refers to `src/app/ctx.ts` (`FORM_FIRST`).

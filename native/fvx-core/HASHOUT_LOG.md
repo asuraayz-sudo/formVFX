@@ -274,6 +274,42 @@ fvx-core is formvfx's compositing engine, written for formvfx in Rust and loaded
 - **Where it lands.** `material.importMaterialX` adds the PBR rows to Material Options where missing (`prop::ensure_pbr`: Override Material, Base Color, Metallic, Roughness, Emissive, Base Color Map, Map Tiling), sets them with Override Material on, and sets Transparency and Index of Refraction. `mesh::mat_override` reads the map (decoded once per path and modification time, 64 entries) and the tiling (`MatEval.uv_scale`). Extruded text and shapes now take the override for every part when it is on (they had no PBR rows before), with planar UVs from x and y + z at 512 px per repeat.
 - **Extrusion caps.** Fixed while testing: an inset bevel ring of a glyph with tight concave curves (an S in Inter at 160 px with a 4 px angular bevel) could cross itself, and ear clipping then filled the cap as a blob. The front and back caps now go through i_overlay (non-zero fill) before triangulation (`extrude::cap`), which removes the crossings.
 
+## Multi-Edit for the viewer and keyframes (0.78.0)
+
+- **Per-layer deltas.** `prop.multiSet` takes `deltas`, an object from layer id (as a string) to a component array. A layer listed there gets its own delta times its weight instead of the active layer's change. The viewer needs this because a move is made in screen space: each layer's delta is the drag converted through its own parent transform, so parented or rotated layers still follow the pointer. With deltas, Uniform adds each layer's own delta at weight 1 instead of copying the active value, which is what keeps the layers' spacing.
+- **Keyframe spread.** `keys.transform` takes `active`, a layer id. When given, the layers are the selected keys' layers plus active, ranked through `multi::ranks` (now public), and each layer's offset is `timeOffset * weight`, rounded to frames. The active layer takes the exact offset, so the grabbed key follows the pointer. The offset is always applied to the start cache (`key_drag`), so C recomputes from the original times. Without `active` nothing changes: every key moves by the same amount.
+- **Reset Time Offset.** `multi::reset_offset` moves each listed layer's start, in and out points by the active layer's start minus its own, in one undo step. Active defaults to the first layer. The Layer > Time menu enables it when more than one layer is selected.
+- Verified through the Python module on 8 to 10 layers: Linear and Multiply key spreads, C to Periodic recomputing from the start, undo, the unchanged no-active case, Uniform deltas keeping X spacing, Linear Y falloff, Additive stagger and Reset Time Offset. Then in a headless browser (see the frontend log).
+
+## Multi-Edit (0.77.0)
+
+- **Why.** A Discord request: Autograph's Multi Edit Mode, shown in its "Multi Editing Features in Autograph" video. Select layers, then one drag spreads a time offset or a property change over all of them, with seven modes (Uniform, Linear, Relative, Additive, Multiply, Periodic, Random). The options are Proportional, Multiplier, Frequency, Signed, Seed and Amplitude. C cycles the mode and Up/Down change its option, both mid-drag. Before this, formvfx moved selected layers by one shared delta and set a value on one layer only.
+- **`engine/cmd/multi.rs`.** `Settings` lives on the `Engine` (`multi_edit`), not in `State`, so it survives opening another project. It is reported as `multiEdit` in `ui.state`. `Settings::weight(rank, above, below, salt)` is the whole spread:
+  - `rank` is the layer's signed position in stack order among the target layers, counted from the active (dragged or edited) one, which always gets 1. `above` and `below` count the targets on either side.
+  - Linear is `1 - |rank| / span`. The span is the larger side, so only the furthest layer stays still, or each side's own count with Proportional, so both ends stay still.
+  - Additive is `1 + |rank|`; Multiply is `multiplier^|rank|`.
+  - Periodic is `cos(2π · frequency · rank)`, mapped to 0..1 when unsigned. A cosine keeps the active layer at 1, and 0.5 alternates signs from layer to layer as Autograph describes.
+  - Random is a SplitMix64 hash of seed and layer giving -1..1 (0..1 unsigned), times amplitude. The same seed always gives the same scatter.
+  - Uniform and Relative weigh 1. Their difference is only in property values.
+  - The behaviour follows help.maxon.net's Multi Edit Mode pages (Uniform/Relative, Linear, Additive, Multiply, Periodic, Random, Mode Looping). Those pages give example percentages, not formulas.
+- **Gestures recompute from the start.** `layer.offset` and `prop.multiSet` record every target's starting values in `Engine.multi_drag` on the first call of a `merge` gesture, and clear it in `end_gesture`, the same pattern as `key_drag`. Each later call takes the active layer's total change since the drag began, so a mode cycle or a nudge mid-drag re-spreads from the start instead of piling up. The gesture stays one undo step.
+- **`layer.offset {layers, active, delta, merge}`.** Moves start, in and out by `delta × weight`, rounded to whole frames for every layer but the active one (which follows the mouse exactly).
+- **`prop.multiSet {layer, path|prop, value, targets?, merge}`.** Targets, when not given: if the edited property is among several selected properties, those with the same last path segment; otherwise, if its layer is among several selected layers, the same path on each selected layer that has it. Numeric values work per component with `d = new - start` of the active layer:
+  - Uniform sets only the components with `d ≠ 0` to the active layer's new value, so setting Y keeps every layer's own X, as in Autograph's example.
+  - The other modes add `d × weight`.
+  - Paths, text and menus get the same value on every target.
+  - Static-only properties that are animated are skipped.
+- **`multiEdit.set`.** Takes `mode`, `cycle ±1` (C and Ctrl+C), `nudge ±1` (Up/Down: Multiply's multiplier ±0.01, Periodic's frequency ±0.01, Random's seed ±1, as in Autograph) and the options. It is an N command, so it costs no undo step.
+- **Checked** through the Python module with 14 layers:
+  - Linear 13…0 frames; Proportional with the active fifth layer, both ends at 0.
+  - Additive 1, 2, 3…; Multiply 0.5 gives 30, 15, 8, 4…, and -0.5 alternates.
+  - Periodic 0.5 gives ±30 alternating; 0.1 unsigned is a smooth 0..1 wave.
+  - Random repeats per seed.
+  - Cycling to Additive mid-drag re-spread from the start, and one undo restored all 14.
+  - Position Y: Uniform 240 everywhere with X kept; Linear 240…540; Multiply narrowing to 540.
+  - Opacity Relative on 14; a single selection changes 1.
+  - Windows check clean; clippy clean for the new file.
+
 ## USD stages (0.76.0)
 
 - **Why.** Phase 5's scene stages (G18) on `fsh_io::usd`: FormShot reads meshes, materials, same-file references, inherits and instancing; the plan gives formvfx cameras, lights, references to other files, payloads, sublayers, variant selections, point instancers and implicit shapes.

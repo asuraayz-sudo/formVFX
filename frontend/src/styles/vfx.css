@@ -183,6 +183,8 @@
 .fx-tl-graph[hidden] { display: none; }
 .fx-tl-foot { display: flex; align-items: center; gap: 4px; padding: 0 8px; border-top: 1px solid var(--line-0); }
 .fx-tl-zoom { width: 140px; accent-color: var(--accent-color); }
+.fx-tl-multi { flex: none; inline-size: 19ch; height: var(--ctl-md); padding: 0 var(--space-2); border: 0; border-radius: var(--radius); background: transparent; color: var(--text-muted); font-size: var(--fs-12); text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.fx-tl-multi:hover { background: var(--bg-tertiary); color: var(--text-primary); }
 
 .fx-row { position: relative; display: flex; align-items: center; height: var(--fx-row-h); border-bottom: 1px solid var(--line-0); box-sizing: border-box; color: var(--text-secondary); font-size: var(--fs-12); white-space: nowrap; cursor: default; }
 .fx-row-layer { display: grid; grid-template-columns: var(--fx-tl-cols); background: var(--surface-1); color: var(--text-primary); }

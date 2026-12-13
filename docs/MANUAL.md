@@ -40,6 +40,19 @@ Composition > Composition Flowchart shows the composition as a graph and works a
 
 - Select a layer and press P (position), S (scale), R (rotation), T (opacity) or A (anchor point); click a property's stopwatch to start keyframes and change the value at another time to add one. Keyframes take linear, Bezier, hold and roving interpolation, with speed and influence eases (Animation > Keyframe Interpolation and Keyframe Velocity).
 - The Graph Editor (in the Timeline) edits value and speed curves. Separate Dimensions splits position into X, Y and Z.
+- Multi-Edit spreads one change over several selected layers. Select the layers, then drag one layer's bar in the Timeline to offset them in time, or change a property on one of them (in the Timeline or Effect Controls) to change the same property on all of them. The Multi-Edit button at the bottom of the Timeline picks how the change spreads:
+  - **Uniform** gives every layer the same value. It changes only the parts of the value you edited, so setting Y leaves each layer's X alone. Time offsets move every layer by the same amount.
+  - **Relative** adds the same change to each layer's own value.
+  - **Linear** fades the change from the layer you drag down to none at the layer furthest away in the stack. With **Proportional** on, both end layers stay still.
+  - **Additive** gives the next layer twice the change, the one after three times, and so on.
+  - **Multiply** gives each layer the Multiplier times the change of the one before it. 0.5 halves it at each step, a negative value alternates direction, and a value above 1 makes the change grow.
+  - **Periodic** spreads the change as a wave, with the Frequency in waves per layer.
+  - **Random** gives each layer a random part of the change, set by the Seed and Amplitude.
+  - **Signed** lets Periodic and Random move layers both ways. Turned off, they move only in the direction you drag.
+- While you drag, C moves to the next mode and Ctrl+C to the previous one, and Up and Down change the current mode's Multiplier, Frequency or Seed. The layers update at once without releasing the mouse, and the whole drag is one undo step.
+- Multi-Edit also works in the Composition viewer. With several layers selected, dragging one of them, or its scale or rotation handles, spreads the change over the others by the current mode. Uniform keeps each layer's own spacing while moving them together. The Pan Behind tool still works on one layer at a time, because it has to keep each layer's position in place.
+- Dragging keyframes from several layers at once spreads the time offset too: the layer whose key you grab moves by the full amount and the others by the mode's share, rounded to whole frames. C, Ctrl+C, Up and Down work here as well.
+- Layer > Time > Reset Time Offset lines the selected layers' start times up with the first selected layer again, undoing any stagger.
 - Animation > Keyframe Assistant: Convert Audio to Keyframes, Easy Ease, Exponential Scale, Sequence Layers, Smart Mask Interpolation, RPF Camera Import and Time-Reverse Keyframes. The Wiggler, Smoother and Motion Sketch panels do what their names say.
 - Animation > Behaviors stacks procedural motion on a property (Wiggle, Oscillate, Spring, Bounce and three loops) without baking keyframes; Link Data to Property drives a property from an imported CSV or JSON column.
 - Animation > Rigging > Create Two-Bone IK builds a limb with an FK switch; Animation > Physics > Bake Physics simulates 2D bodies and bakes keyframes. Layer > Cloner > Create Cloner repeats a layer with live per-copy offsets.

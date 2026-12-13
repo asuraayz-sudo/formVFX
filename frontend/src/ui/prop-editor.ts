@@ -3,6 +3,7 @@ import type { LayerRow, PropNode } from '../engine/types';
 import { el, setText } from './dom';
 import { angleText, parseAngle, Scrub, select, Swatch } from './widgets';
 import { promptName } from './dialogs';
+import { multiKeys } from './multi-edit';
 
 type Num = number;
 
@@ -29,6 +30,8 @@ export class PropEditor {
   private check: HTMLInputElement | null = null;
   private textEl: HTMLElement | null = null;
   private merge: string | null = null;
+  private stopKeys: (() => void) | null = null;
+  private last: unknown = undefined;
   private node: PropNode;
   private readonly sig: string;
 
@@ -52,18 +55,32 @@ export class PropEditor {
   private begin = (): void => {
     if (this.merge) return;
     this.merge = `pe-${this.layer.id}-${this.node.uid}-${Date.now()}`;
+    if (this.multi()) this.stopKeys = multiKeys(this.ctx, () => this.last !== undefined && this.set(this.last));
   };
 
   private end = (): void => {
     if (!this.merge) return;
     this.merge = null;
+    this.stopKeys?.();
+    this.stopKeys = null;
+    this.last = undefined;
     this.ctx.endGesture();
   };
 
+  private multi(): boolean {
+    const s = this.ctx.store.state?.selection;
+    if (!s) return false;
+    if (s.props.length > 1 && s.props.some(([l, u]) => l === this.layer.id && u === this.node.uid)) return true;
+    return s.layers.length > 1 && s.layers.includes(this.layer.id);
+  }
+
   private set(value: unknown): void {
     const p: Record<string, unknown> = { layer: this.layer.id, prop: this.node.uid, value };
-    if (this.merge) p.merge = this.merge;
-    void this.ctx.run('prop.set', p);
+    if (this.merge) {
+      p.merge = this.merge;
+      this.last = value;
+    }
+    void this.ctx.run(this.multi() ? 'prop.multiSet' : 'prop.set', p);
   }
 
   private build(): void {

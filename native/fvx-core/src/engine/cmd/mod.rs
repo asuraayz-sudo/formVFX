@@ -51,6 +51,7 @@ pub mod styles;
 pub mod text;
 pub mod textanim;
 pub mod three;
+pub mod multi;
 pub mod time;
 pub mod timeline;
 pub mod track;

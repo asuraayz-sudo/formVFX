@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 
 use serde_json::{Value as Json, json};
 
-use super::cmd::{aep, behavior, browser, camtrack, cloner, color, comp, dataitems, deps, edit, physics, rig, slices, editing, effect, essential, expression, file, fill, footage, formats, passes, usd, help, keys, keytools, layer, layermisc, markers, mask, maskshape, paint, project, ptemplates, puppet, recipe, replace, responsive, roto, prop, script, session, shapes, styles, text, textanim, three, time, timeline, track, view3d, viewer, viewing, vr, warp, watch, extensions};
+use super::cmd::{aep, behavior, browser, camtrack, cloner, color, comp, dataitems, deps, edit, physics, rig, slices, editing, effect, essential, expression, file, fill, footage, formats, passes, usd, help, keys, keytools, layer, layermisc, markers, mask, maskshape, multi, paint, project, ptemplates, puppet, recipe, replace, responsive, roto, prop, script, session, shapes, styles, text, textanim, three, time, timeline, track, view3d, viewer, viewing, vr, warp, watch, extensions};
 use super::{Engine, Res, export, rq};
 
 pub type Handler = fn(&mut Engine, &Json) -> Res;
@@ -246,6 +246,9 @@ pub static COMMANDS: &[Cmd] = &[
     c("layer.setBlendMode", "Blending Mode", "", "", "{layers?, mode (Normal, Add, Multiply, Screen, Overlay...)}", U, layer::set_blend),
     c("layer.setTrackMatte", "Track Matte", "", "", "{layer?, matte: layer|null, kind?: alpha|alphaInverted|luma|lumaInverted}", U, layer::set_matte),
     c("layer.timing", "Layer Timing", "", "", "{layers?, op?: moveInToTime|moveOutToTime|trimInToTime|trimOutToTime, delta?, start?, in?, out?, stretch?, merge?}", U, layer::timing),
+    c("layer.offset", "Multi-Edit Layer Offset", "", "", "{layers?, active?, delta (seconds the active layer has moved since the drag began), merge?} spreads the offset over the layers by the Multi-Edit mode", U, multi::offset),
+    c("layer.resetOffset", "Reset Time Offset", "Layer/Time", "", "{layers?, active?} moves the layers so each starts when the active (first) one does", U, multi::reset_offset),
+    c("multiEdit.set", "Multi-Edit Mode", "", "", "{mode?: uniform|linear|relative|additive|multiply|periodic|random, cycle?: 1|-1, nudge?: 1|-1, proportional?, multiplier?, frequency?, signed?, seed?, amplitude?}", N, multi::settings),
     c("layer.addMask", "New Mask", "Layer/Mask", "Cmd+Shift+N", "{layer?, shape?: rect|ellipse, rect? [x,y,w,h] (layer px), path?, mode?: add|subtract|intersect|lighten|darken|difference|none}", U, layer::add_mask),
     c("layer.setMask", "Mask Mode", "", "", "{layer?, mask: uid|index|name, mode?, inverted?: bool, locked?: bool, name?}", U, layer::set_mask),
     c("layer.setText", "Edit Text", "", "", "{layer?, text?, font?, style?, size?, fill?, stroke?, strokeWidth?, applyFill?, applyStroke?, tracking?, leading?, justify?, fauxBold?, fauxItalic?, allCaps?, smallCaps?, baselineShift?, hScale? (%), vScale? (%), tsume? (0 to 100 %), lineJoin?: miter|round|bevel, strokeOverFill?: bool, kerning?: metrics|optical|none, ligatures?: bool, superscript?: bool, subscript?: bool, direction?: horizontal|vertical (vertical: lines become columns from right to left, CJK, kana, Hangul, full-width forms and symbols stand upright and other characters turn sideways; point text), box?}", U, layer::set_text_cmd),
@@ -264,6 +267,7 @@ pub static COMMANDS: &[Cmd] = &[
     c("layer.addMarker", "Add Layer Marker", "", "", "{layer?, time?, comment?}", U, edit::layer_marker),
     c("prop.get", "Get Property", "", "", "{layer?, path|prop, time? (comp s)}", Q, prop::get),
     c("prop.set", "Set Property Value", "", "", "{layer?, path|prop, value, time? (layer s; sets a key when animated), merge?}", U, prop::set),
+    c("prop.multiSet", "Multi-Edit Property", "", "", "{layer?, path|prop, value, targets?: [[layer, prop uid]], deltas?: {layer: [d...]} (each target's own full change, weighted by the mode; Uniform then moves each by its own delta), merge?} sets the property and spreads the change over the selected layers' matching properties by the Multi-Edit mode", U, multi::set),
     c("prop.addKey", "Add Keyframe", "", "", "{layer?, path|prop, time? (layer s), value?}", U, prop::add_key),
     c("prop.removeKey", "Remove Keyframe", "", "", "{layer?, path|prop, time (layer s)}", U, prop::remove_key),
     c("prop.toggleKey", "Add or Remove Keyframe", "Animation", "", "{layer?, prop}", U, prop::toggle_key),
@@ -284,7 +288,7 @@ pub static COMMANDS: &[Cmd] = &[
     c("keys.select", "Select Keyframes", "", "", "{keys: [{layer, prop|path, time (layer s)}], add?: bool, toggle?: bool}", N, keys::select),
     c("keys.set", "Edit Keyframe", "", "", "{layer?, path|prop, time (layer s), newTime?, value?, merge?}", U, keys::set),
     c("keys.move", "Move Keyframes", "", "", "{delta (s), merge?}", U, keys::move_keys),
-    c("keys.transform", "Transform Keyframes", "", "", "{timeOffset?, valueOffset?, dim?, merge?}", U, keys::transform),
+    c("keys.transform", "Transform Keyframes", "", "", "{timeOffset?, valueOffset?, dim?, active? (layer: spread timeOffset over the layers' keys by the Multi-Edit mode), merge?}", U, keys::transform),
     c("keys.delete", "Delete Keyframes", "", "", "{}", U, keys::delete),
     c("keys.easyEase", "Easy Ease", "Animation/Keyframe Assistant", "F9", "{which?: both|in|out}", U, keys::easy_ease),
     c("keys.easyEaseIn", "Easy Ease In", "Animation/Keyframe Assistant", "Shift+F9", "{}", U, keys::easy_ease_in),

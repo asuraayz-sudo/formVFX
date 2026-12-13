@@ -159,6 +159,8 @@ pub struct Engine {
     pub snapshot_seq: u64,
     pub render: export::Queue,
     pub key_drag: Option<(String, Vec<(KeyRef, f64, Json)>)>,
+    pub multi_edit: cmd::multi::Settings,
+    pub multi_drag: Option<cmd::multi::Drag>,
     pub merge_hint: Option<String>,
     changed: bool,
     batch_depth: u32,
@@ -224,6 +226,8 @@ impl Engine {
             snapshot_seq: 0,
             render: export::Queue::default(),
             key_drag: None,
+            multi_edit: cmd::multi::Settings::default(),
+            multi_drag: None,
             merge_hint: None,
             changed: false,
             batch_depth: 0,
@@ -388,6 +392,7 @@ impl Engine {
     pub fn end_gesture(&mut self) {
         self.history.merge = None;
         self.key_drag = None;
+        self.multi_drag = None;
     }
 
     pub fn batch(&mut self, p: &Json) -> Res {

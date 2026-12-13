@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.78.0
+
+### Added
+
+- **Multi-Edit in the Composition viewer.** With several layers selected, dragging one of them, or its scale or rotation handles, spreads the change over the others by the current Multi-Edit mode. Uniform moves them together and keeps each layer's own spacing. C, Ctrl+C, Up and Down work during the drag, as in the Timeline.
+- **Multi-Edit for keyframes.** Dragging keys from several layers spreads the time offset by the mode: the layer whose key you grab moves by the full amount, the others by their share, rounded to whole frames. One undo step per drag.
+- **Layer > Time > Reset Time Offset** (`layer.resetOffset`) lines the selected layers' start times up with the first selected layer again.
+- For agents and scripts: `keys.transform` takes `active`, and `prop.multiSet` takes `deltas` (a change per layer).
+
+## 0.77.0
+
+### Added
+
+- **Multi-Edit.** Select several layers, then drag one layer's bar in the Timeline to offset them all in time, or change a property on one of them to change the same property on all of them.
+  - The Multi-Edit button at the bottom of the Timeline chooses how the change spreads: Uniform, Linear, Relative, Additive, Multiply, Periodic or Random.
+  - The options are Proportional, Multiplier, Frequency, Signed, Seed and Amplitude.
+  - While dragging, C picks the next mode and Ctrl+C the previous one, and Up and Down change the mode's setting. The layers update without releasing the mouse, and each drag is one undo step.
+  - Agents and scripts use the same spreading through `multiEdit.set`, `layer.offset` and `prop.multiSet`.
+
 ## 0.76.1
 
 ### Fixed
