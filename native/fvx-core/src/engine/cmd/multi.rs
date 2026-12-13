@@ -91,7 +91,7 @@ fn fresh(e: &Engine, merge: &str) -> bool {
     merge.is_empty() || e.multi_drag.as_ref().is_none_or(|d| d.merge != merge)
 }
 
-fn ranks(e: &Engine, cid: u64, ids: &[u64], active: u64) -> Result<Vec<(u64, i64, i64, i64)>, String> {
+pub fn ranks(e: &Engine, cid: u64, ids: &[u64], active: u64) -> Result<Vec<(u64, i64, i64, i64)>, String> {
     let comp = e.project.comp(cid).ok_or("no comp")?;
     let mut order: Vec<(usize, u64)> = ids.iter().filter_map(|id| comp.layers.iter().position(|l| l.id == *id).map(|i| (i, *id))).collect();
     order.sort();
@@ -163,6 +163,25 @@ pub fn offset(e: &mut Engine, p: &Json) -> Res {
     Ok(json!({"mode": s.name(), "layers": out}))
 }
 
+pub fn reset_offset(e: &mut Engine, p: &Json) -> Res {
+    let (cid, ids) = e.layers_param(p)?;
+    let active = p.get("active").and_then(Json::as_u64).or_else(|| ids.first().copied()).ok_or("select the layers to line up")?;
+    let start = e.layer_ref(cid, active)?.start_time;
+    let mut moved = 0;
+    for id in &ids {
+        let l = e.layer_mut(cid, *id)?;
+        let d = start - l.start_time;
+        if d.abs() > 1e-9 {
+            l.start_time += d;
+            l.in_point += d;
+            l.out_point += d;
+            moved += 1;
+        }
+    }
+    e.set_label("Reset Time Offset");
+    Ok(json!({"moved": moved, "start": start}))
+}
+
 fn targets(e: &Engine, cid: u64, lid: u64, uid: u64, p: &Json) -> Result<Vec<(u64, u64)>, String> {
     if let Some(list) = p.get("targets").and_then(Json::as_array) {
         return Ok(list.iter().filter_map(|t| Some((t.get(0)?.as_u64()?, t.get(1)?.as_u64()?))).collect());
@@ -223,6 +242,11 @@ pub fn set(e: &mut Engine, p: &Json) -> Res {
     let numeric = !c0.is_empty() && c0.len() == c1.len() && !matches!(a0v, Value::Path(_));
     let layer_ids: Vec<u64> = list.iter().map(|x| x.0).collect();
     let rank_of = ranks(e, cid, &layer_ids, lid)?;
+    let per: std::collections::HashMap<u64, Vec<f64>> = p
+        .get("deltas")
+        .and_then(Json::as_object)
+        .map(|m| m.iter().filter_map(|(k, v)| Some((k.parse().ok()?, v.as_array()?.iter().filter_map(Json::as_f64).collect()))).collect())
+        .unwrap_or_default();
     let mut changed = 0;
     for &(l, u) in &list {
         let Some((_, _, lt, j0)) = start_of(l, u) else { continue };
@@ -239,14 +263,21 @@ pub fn set(e: &mut Engine, p: &Json) -> Res {
         } else if numeric && v0.components().len() == c0.len() && !matches!(v0, Value::Path(_)) {
             let mut c = v0.components();
             let w = s.weight(rank, above, below, l ^ u.rotate_left(17));
-            for i in 0..c.len() {
-                let d = c1[i] - c0[i];
-                if d == 0.0 {
-                    continue;
+            if let Some(own) = per.get(&l) {
+                for (i, d) in own.iter().enumerate().take(c.len()) {
+                    c[i] += d * w;
                 }
-                c[i] = if s.name() == "uniform" { c1[i] } else { c[i] + d * w };
+                v0.with_components(&c)
+            } else {
+                for i in 0..c.len() {
+                    let d = c1[i] - c0[i];
+                    if d == 0.0 {
+                        continue;
+                    }
+                    c[i] = if s.name() == "uniform" { c1[i] } else { c[i] + d * w };
+                }
+                v0.with_components(&c)
             }
-            v0.with_components(&c)
         } else {
             match v0.parse_like(&jv, pr.ui.options()) {
                 Ok(v) => v,

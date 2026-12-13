@@ -316,8 +316,24 @@ pub fn transform(e: &mut Engine, p: &Json) -> Res {
         e.key_drag = Some((merge.clone(), orig));
     }
     let mut orig = e.key_drag.take().map(|x| x.1).unwrap_or_default();
+    let spread = match p.get("active").and_then(Json::as_u64) {
+        Some(active) => {
+            let mut ids: Vec<u64> = orig.iter().map(|(r, _, _)| r.layer).collect();
+            ids.push(active);
+            ids.sort();
+            ids.dedup();
+            let fd = e.project.comp(cid).map(|c| c.frame_duration()).unwrap_or(1.0 / 30.0);
+            let s = e.multi_edit.clone();
+            super::multi::ranks(e, cid, &ids, active)?
+                .into_iter()
+                .map(|(id, rank, above, below)| (id, if rank == 0 { dt } else { (dt * s.weight(rank, above, below, id) / fd).round() * fd }))
+                .collect::<std::collections::HashMap<u64, f64>>()
+        }
+        None => Default::default(),
+    };
     let mut new_sel = vec![];
     for (r, t0, v0) in orig.iter_mut() {
+        let dt = spread.get(&r.layer).copied().unwrap_or(dt);
         let Ok(l) = e.layer_mut(cid, r.layer) else { continue };
         let Some(pr) = l.props.find_mut(r.prop) else { continue };
         let Some(i) = pr.keys.iter().position(|k| same_time(k.time, r.time)) else { continue };

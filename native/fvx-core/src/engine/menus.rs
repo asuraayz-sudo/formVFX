@@ -300,7 +300,7 @@ fn tree(recent_paths: &[String], projects: &[String], footage: &[String], axes: 
                 ),
                 Sub(
                     "Time",
-                    vec![I("layer.enableTimeRemap"), I("layer.timeReverse"), I("layer.timeStretch"), I("layer.freezeFrame"), I("layer.freezeOnLastFrame"), S, I("layer.alignVideoToData")],
+                    vec![I("layer.enableTimeRemap"), I("layer.timeReverse"), I("layer.timeStretch"), I("layer.freezeFrame"), I("layer.freezeOnLastFrame"), S, I("layer.resetOffset"), S, I("layer.alignVideoToData")],
                 ),
                 Sub(
                     "Frame Blending",
@@ -745,6 +745,7 @@ fn item(e: &Engine, id: &str, label: Option<&str>, params: Json) -> Json {
         "file.applyInterpretation" => e.session.interpretation.is_some() && footage_selected(e, |_| true),
         "file.replaceWithLayeredComp" => footage_selected(e, |f| ["psd", "psb", "pdf", "ai"].iter().any(|x| f.path.to_ascii_lowercase().ends_with(&format!(".{x}")))),
         "file.revealInFinder" => e.path.is_some() || footage_selected(e, |f| !f.path.is_empty()),
+        "layer.resetOffset" => e.state.selected_layers.len() > 1,
         _ if id.starts_with("layer.style.") || id.starts_with("layer.mask.") || matches!(id, "layer.timeStretch" | "layer.timeReverse" | "layer.enableTimeRemap" | "layer.freezeFrame" | "layer.freezeOnLastFrame" | "layer.sequence" | "layer.settings" | "layer.revealSource" | "layer.quality" | "path.freeTransform" | "prop.separateDimensions" | "anim.applyPreset" | "anim.applyRecentPreset") => has_layers,
         "comp.trimToWorkArea" | "comp.responsiveTime" | "keys.audioToKeyframes" | "view.takeSnapshot" | "view.newViewer" | "view.splitLockedViewer" | "view.importGuides" | "view.exportGuides" | "comp.saveFrameAsPsd" | "comp.saveFrameAsExr" | "render.aov" | "render.preRender" | "render.saveCurrentPreview" | "file.exportLottie" => has_comp,
         "render.addOutputModule" => !e.project.render_queue.is_empty(),

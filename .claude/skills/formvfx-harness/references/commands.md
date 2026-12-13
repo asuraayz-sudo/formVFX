@@ -2,11 +2,11 @@
 
 Generated from the formvfx engine by `./formvfx agents sync`; do not edit by hand.
 
-759 commands in 67 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
+760 commands in 67 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
 
 ## Contents
 
-`file` (60) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (32) `layer` (122) `prop` (18) `keys` (36) `anim` (8) `time` (13) `markers` (5) `effect` (20) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (7) `track` (26) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (6) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `mesh` (3) `multiEdit` (1) `physics` (1) `proc` (14) `recipe` (11) `rig` (2) `stage` (1)
+`file` (60) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (32) `layer` (123) `prop` (18) `keys` (36) `anim` (8) `time` (13) `markers` (5) `effect` (20) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (7) `track` (26) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (6) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `mesh` (3) `multiEdit` (1) `physics` (1) `proc` (14) `recipe` (11) `rig` (2) `stage` (1)
 
 ## file
 
@@ -349,6 +349,8 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `{layers?, op?: moveInToTime|moveOutToTime|trimInToTime|trimOutToTime, delta?, start?, in?, out?, stretch?, merge?}`
 - `layer.offset` Multi-Edit Layer Offset
   `{layers?, active?, delta (seconds the active layer has moved since the drag began), merge?} spreads the offset over the layers by the Multi-Edit mode`
+- `layer.resetOffset` Reset Time Offset · Layer > Time
+  `{layers?, active?} moves the layers so each starts when the active (first) one does`
 - `layer.addMask` New Mask · Layer > Mask · Cmd+Shift+N
   `{layer?, shape?: rect|ellipse, rect? [x,y,w,h] (layer px), path?, mode?: add|subtract|intersect|lighten|darken|difference|none}`
 - `layer.setMask` Mask Mode
@@ -535,7 +537,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `prop.set` Set Property Value
   `{layer?, path|prop, value, time? (layer s; sets a key when animated), merge?}`
 - `prop.multiSet` Multi-Edit Property
-  `{layer?, path|prop, value, targets?: [[layer, prop uid]], merge?} sets the property and spreads the change over the selected layers' matching properties by the Multi-Edit mode`
+  `{layer?, path|prop, value, targets?: [[layer, prop uid]], deltas?: {layer: [d...]} (each target's own full change, weighted by the mode; Uniform then moves each by its own delta), merge?} sets the property and spreads the change over the selected layers' matching properties by the Multi-Edit mode`
 - `prop.addKey` Add Keyframe
   `{layer?, path|prop, time? (layer s), value?}`
 - `prop.removeKey` Remove Keyframe
@@ -576,7 +578,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `keys.move` Move Keyframes
   `{delta (s), merge?}`
 - `keys.transform` Transform Keyframes
-  `{timeOffset?, valueOffset?, dim?, merge?}`
+  `{timeOffset?, valueOffset?, dim?, active? (layer: spread timeOffset over the layers' keys by the Multi-Edit mode), merge?}`
 - `keys.delete` Delete Keyframes
 - `keys.easyEase` Easy Ease · Animation > Keyframe Assistant · F9
   `{which?: both|in|out}`
