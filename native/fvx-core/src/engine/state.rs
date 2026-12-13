@@ -226,7 +226,7 @@ impl Engine {
                 "layers": self.state.selected_layers, "props": self.state.selected_props.iter().map(|(l, u)| json!([l, u])).collect::<Vec<_>>(),
                 "vertices": self.state.selected_vertices.iter().map(|v| json!({"layer": v.layer, "mask": v.mask, "index": v.index})).collect::<Vec<_>>(),
             },
-            "snapping": self.state.snapping, "roi": self.state.roi, "viewLayout": self.state.view_layout, "snapshot": super::cmd::viewer::snapshot_json(self), "shareViewOptions": self.state.viewer.share_view_options,
+            "snapping": self.state.snapping, "multiEdit": self.multi_edit.to_json(), "roi": self.state.roi, "viewLayout": self.state.view_layout, "snapshot": super::cmd::viewer::snapshot_json(self), "shareViewOptions": self.state.viewer.share_view_options,
             "lockedViewer": super::cmd::viewer::locked_json(self),
             "viewer": {"channel": self.state.viewer.channel, "colorized": self.state.viewer.colorized, "exposure": self.state.viewer.exposure, "show_snapshot": self.state.show_snapshot, "custom_rgb": self.state.viewer.custom_rgb, "fast_previews": self.state.viewer.fast_previews, "extended": self.state.viewer.extended, "scrub_audio": self.state.viewer.scrub_audio, "playback": self.state.viewer.playback},
             "textEdit": self.state.text_edit.as_ref().map(|t| json!({"layer": t.layer, "anchor": t.anchor, "caret": t.caret})),
