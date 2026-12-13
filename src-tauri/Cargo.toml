@@ -1,6 +1,6 @@
 [package]
 name = "formvfx"
-version = "0.76.1"
+version = "0.77.0"
 description = "formvfx desktop shell"
 authors = ["NodeAgentc, Inc."]
 license = "Apache-2.0"

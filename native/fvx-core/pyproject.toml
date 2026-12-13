@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "fvx-core"
-version = "0.76.1"
+version = "0.77.0"
 description = "formvfx's own compositing engine for the formvfx engine service"
 license = { text = "Apache-2.0" }
 requires-python = ">=3.10"
