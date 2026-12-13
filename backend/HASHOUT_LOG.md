@@ -5,6 +5,7 @@ Living context for the engine service. Code carries almost no comments; the reas
 ## Shape
 
 - `app/engine/host.py` owns the one `fvx_core.Engine` on a dedicated thread (the engine is not `Send`). Everything that touches it is submitted as a callable to that thread; a 100 ms tick drains engine events, polls background jobs and autosaves.
+- (0.78.0) The `layers` guide adds `keys.transform` with `active`, `prop.multiSet` with `deltas`, and `layer.resetOffset`.
 - (0.77.0) The `layers` guide covers Multi-Edit: `multiEdit.set`, `layer.offset` and `prop.multiSet`. They are writes, so agents run them through the usual consent.
 - (0.76.0) The `3d` guide covers USD stages; `stage.prims` counts as a read.
 - (0.75.0) The `3d` guide covers `render.quality3d` tiers and `material.assignComposition`. THIRD-PARTY-NOTICES gained fsh-render-cpu, fsh-accel, fsh-denoise and fsh-ocio by hand in the canonical form.

@@ -50,6 +50,9 @@ Composition > Composition Flowchart shows the composition as a graph and works a
   - **Random** gives each layer a random part of the change, set by the Seed and Amplitude.
   - **Signed** lets Periodic and Random move layers both ways. Turned off, they move only in the direction you drag.
 - While you drag, C moves to the next mode and Ctrl+C to the previous one, and Up and Down change the current mode's Multiplier, Frequency or Seed. The layers update at once without releasing the mouse, and the whole drag is one undo step.
+- Multi-Edit also works in the Composition viewer. With several layers selected, dragging one of them, or its scale or rotation handles, spreads the change over the others by the current mode. Uniform keeps each layer's own spacing while moving them together. The Pan Behind tool still works on one layer at a time, because it has to keep each layer's position in place.
+- Dragging keyframes from several layers at once spreads the time offset too: the layer whose key you grab moves by the full amount and the others by the mode's share, rounded to whole frames. C, Ctrl+C, Up and Down work here as well.
+- Layer > Time > Reset Time Offset lines the selected layers' start times up with the first selected layer again, undoing any stagger.
 - Animation > Keyframe Assistant: Convert Audio to Keyframes, Easy Ease, Exponential Scale, Sequence Layers, Smart Mask Interpolation, RPF Camera Import and Time-Reverse Keyframes. The Wiggler, Smoother and Motion Sketch panels do what their names say.
 - Animation > Behaviors stacks procedural motion on a property (Wiggle, Oscillate, Spring, Bounce and three loops) without baking keyframes; Link Data to Property drives a property from an imported CSV or JSON column.
 - Animation > Rigging > Create Two-Bone IK builds a limb with an FK switch; Animation > Physics > Bake Physics simulates 2D bodies and bakes keyframes. Layer > Cloner > Create Cloner repeats a layer with live per-copy offsets.
