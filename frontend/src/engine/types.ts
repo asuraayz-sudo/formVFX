@@ -164,6 +164,17 @@ export interface KeyRef {
   layerTime: number;
 }
 
+export interface MultiEdit {
+  mode: string;
+  modes: string[];
+  proportional: boolean;
+  multiplier: number;
+  frequency: number;
+  signed: boolean;
+  seed: number;
+  amplitude: number;
+}
+
 export interface UiState {
   revision: number;
   dirty: boolean;
@@ -178,6 +189,7 @@ export interface UiState {
   items: Item[];
   selection: { layers: number[]; props: Array<[number, number]>; vertices: Array<{ layer: number; mask: number; index: number }>; keys?: KeyRef[] };
   snapping: boolean;
+  multiEdit?: MultiEdit;
   roi: [number, number, number, number] | null;
   viewLayout?: number;
   snapshot?: { comp: number; time: number; width: number; height: number; id: number } | null;
