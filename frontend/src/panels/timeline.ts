@@ -53,7 +53,7 @@ type Reveal = { layers: Set<number>; test: (p: PropNode, path: string[]) => bool
 type TDrag =
   | { kind: 'cti' }
   | { kind: 'bar'; layer: number; mode: 'move' | 'in' | 'out'; t0: number; in0: number; out0: number; applied: number; merge: string; stop?: () => void }
-  | { kind: 'keys'; t0: number; applied: number; merge: string }
+  | { kind: 'keys'; t0: number; applied: number; merge: string; layer: number; multi: boolean | null; stop?: () => void }
   | { kind: 'box'; x0: number; y0: number; x1: number; y1: number; add: boolean }
   | { kind: 'work'; side: 'start' | 'end' | 'both'; t0: number; a0: number; b0: number; merge: string }
   | { kind: 'pan'; x0: number; start0: number };
@@ -1251,7 +1251,7 @@ export class TimelinePanel implements Panel {
     if (key && row && row.kind === 'prop') {
       const ref = { layer: row.layer.id, prop: row.node.uid, time: key[4] };
       if (!key[1] || e.shiftKey) await this.ctx.run('keys.select', { keys: [ref], add: e.shiftKey, toggle: e.shiftKey && key[1] });
-      this.drag = { kind: 'keys', t0: this.xToT(x), applied: 0, merge: await this.ctx.gesture() };
+      this.drag = { kind: 'keys', t0: this.xToT(x), applied: 0, merge: await this.ctx.gesture(), layer: row.layer.id, multi: null };
       return;
     }
     if (row && row.kind === 'layer') {
@@ -1307,7 +1307,12 @@ export class TimelinePanel implements Panel {
     if (Math.abs(step) < 1e-6) return;
     d.applied = total;
     if (d.kind === 'keys') {
-      void this.ctx.run('keys.move', { delta: step, merge: d.merge }, true);
+      if (d.multi === null) {
+        d.multi = new Set((this.ctx.store.state?.selection.keys ?? []).map((k) => k.layer)).size > 1;
+        if (d.multi) d.stop = multiKeys(this.ctx, () => this.offsetKeys(d));
+      }
+      if (d.multi) this.offsetKeys(d);
+      else void this.ctx.run('keys.move', { delta: step, merge: d.merge }, true);
       return;
     }
     if (d.kind === 'bar') {
@@ -1330,11 +1335,15 @@ export class TimelinePanel implements Panel {
     void this.ctx.run('layer.offset', { layers: this.barLayers(d.layer), active: d.layer, delta: d.applied, merge: d.merge }, true);
   }
 
+  private offsetKeys(d: Extract<TDrag, { kind: 'keys' }>): void {
+    void this.ctx.run('keys.transform', { timeOffset: d.applied, active: d.layer, merge: d.merge }, true);
+  }
+
   private dragEnd(): void {
     const d = this.drag;
     this.drag = null;
     if (!d) return;
-    if (d.kind === 'bar') d.stop?.();
+    if (d.kind === 'bar' || d.kind === 'keys') d.stop?.();
     if (d.kind === 'box') {
       const t0 = Math.min(this.xToT(d.x0), this.xToT(d.x1));
       const t1 = Math.max(this.xToT(d.x0), this.xToT(d.x1));

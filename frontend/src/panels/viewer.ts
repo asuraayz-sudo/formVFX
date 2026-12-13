@@ -11,6 +11,7 @@ import { icon } from '../ui/icons';
 import { openLayerMenu, selectForMenu } from '../ui/layer-menu';
 import { movingPoints, snapMove, snapTargets, type SnapHit, type SnapPoints } from '../engine/snap';
 import { contextMenu, type PopupEntry } from '../ui/popup';
+import { multiKeys } from '../ui/multi-edit';
 import { toast } from '../ui/toast';
 import { AuxViews } from './viewer-aux';
 
@@ -114,6 +115,9 @@ export class ViewerPanel implements Panel {
   private showSafe = false;
   private layerControls = true;
   private drag: Drag | null = null;
+  private multiStop: (() => void) | null = null;
+  private multiLast: (() => void) | null = null;
+  private multiActive = 0;
   private pressing: Promise<void> = Promise.resolve();
   private hover: P | null = null;
   private obj: { layer: number; time: number; step: number; origin: P; canvas: HTMLCanvasElement } | null = null;
@@ -1485,6 +1489,7 @@ export class ViewerPanel implements Panel {
       if (hi >= 0 && l.toLocal && l.anchor) {
         const s0 = await this.posOf(l.id, 'transform/scale');
         this.drag = { kind: 'scale', layer: l.id, anchor: l.anchor, start: c, toLocal: l.toLocal, s0, axes: hi === 4 || hi === 6 ? [false, true] : hi === 5 || hi === 7 ? [true, false] : [true, true], merge: await this.ctx.gesture(), prop: e.shiftKey && hi < 4 };
+        this.armMulti(l.id);
         return;
       }
     }
@@ -1497,6 +1502,7 @@ export class ViewerPanel implements Panel {
           const end = this.toScreen(ax.ends[i]);
           if (segDist(s, o, end) <= 5 && dist(s, o) > 9) {
             this.drag = { kind: 'axis', layer: l.id, axis: i, start: s, dir: sub(end, o), d: ax.parent[i], pos0: [...ax.position], merge: await this.ctx.gesture() };
+            this.armMulti(l.id);
             return;
           }
         }
@@ -1554,6 +1560,7 @@ export class ViewerPanel implements Panel {
       if (tool === 'rotation') {
         const r0 = (await this.posOf(id, 'transform/rotation'))[0] ?? 0;
         this.drag = { kind: 'rotate', layer: id, anchor: l.anchor, start: c, r0, merge: await this.ctx.gesture() };
+        this.armMulti(id);
       } else {
         const a0 = await this.posOf(id, 'transform/anchor');
         const p0 = await this.posOf(id, 'transform/position');
@@ -1578,6 +1585,7 @@ export class ViewerPanel implements Panel {
         }
       }
       this.drag = { kind: 'move', start: c, items, merge: await this.ctx.gesture(), moved: false, shift: e.shiftKey, snap: this.snapSetup(ids), hit: null };
+      this.armMulti(hit);
       return;
     }
     this.drag = { kind: 'marquee', start: s, cur: s, add: e.shiftKey };
@@ -1725,7 +1733,13 @@ export class ViewerPanel implements Panel {
         if (l2 < 1) return;
         const t = (m[0] * d.dir[0] + m[1] * d.dir[1]) / l2;
         const v = [0, 1, 2].map((i) => (d.pos0[i] ?? 0) + t * (d.d[i] ?? 0));
-        void this.ctx.run('prop.set', { layer: d.layer, path: 'transform/position', value: v, merge: d.merge }, true);
+        if (!this.multiOn(d.layer)) {
+          void this.ctx.run('prop.set', { layer: d.layer, path: 'transform/position', value: v, merge: d.merge }, true);
+          return;
+        }
+        const step = [0, 1, 2].map((i) => t * (d.d[i] ?? 0));
+        const deltas = Object.fromEntries((this.ctx.store.state?.selection.layers ?? []).map((id) => [String(id), step]));
+        this.sendMulti(() => void this.ctx.run('prop.multiSet', { layer: d.layer, path: 'transform/position', value: v, deltas, merge: d.merge }, true));
         return;
       }
       case 'marquee':
@@ -1760,6 +1774,17 @@ export class ViewerPanel implements Panel {
         if (had?.x !== d.hit?.x || had?.y !== d.hit?.y) this.schedule();
         const k = d.snap?.scale ?? [1, 1];
         delta = [delta[0] / k[0], delta[1] / k[1]];
+        if (d.items.length > 1) {
+          const act = d.items.find((it) => it.id === this.multiActive) ?? d.items[0];
+          const deltas: Record<string, number[]> = {};
+          for (const it of d.items) deltas[String(it.id)] = applyVec(it.toParent, delta);
+          const own = deltas[String(act.id)] ?? [0, 0];
+          const v = [...act.pos0];
+          v[0] = (v[0] ?? 0) + (own[0] ?? 0);
+          v[1] = (v[1] ?? 0) + (own[1] ?? 0);
+          this.sendMulti(() => void this.ctx.run('prop.multiSet', { layer: act.id, path: 'transform/position', value: v, deltas, merge: d.merge }, true));
+          return;
+        }
         for (const it of d.items) {
           const pd = applyVec(it.toParent, delta);
           const v = [...it.pos0];
@@ -1781,7 +1806,7 @@ export class ViewerPanel implements Panel {
           fx = fy = k;
         }
         const v = [d.s0[0] * fx, d.s0[1] * fy, ...(d.s0.length > 2 ? [d.s0[2]] : [])];
-        void this.ctx.run('prop.set', { layer: d.layer, path: 'transform/scale', value: v, merge: d.merge }, true);
+        this.setTransform(d.layer, 'transform/scale', v, d.merge);
         return;
       }
       case 'rotate': {
@@ -1789,7 +1814,7 @@ export class ViewerPanel implements Panel {
         const a1 = Math.atan2(c[1] - d.anchor[1], c[0] - d.anchor[0]);
         let deg = d.r0 + ((a1 - a0) * 180) / Math.PI;
         if (e.shiftKey) deg = Math.round(deg / 45) * 45;
-        void this.ctx.run('prop.set', { layer: d.layer, path: 'transform/rotation', value: deg, merge: d.merge }, true);
+        this.setTransform(d.layer, 'transform/rotation', deg, d.merge);
         return;
       }
       case 'panBehind': {
@@ -1891,9 +1916,37 @@ export class ViewerPanel implements Panel {
     }
   }
 
+  private multiOn(layer: number): boolean {
+    const sel = this.ctx.store.state?.selection.layers ?? [];
+    return sel.length > 1 && sel.includes(layer);
+  }
+
+  private armMulti(layer: number): void {
+    this.multiStop?.();
+    this.multiLast = null;
+    this.multiActive = layer;
+    this.multiStop = this.multiOn(layer) ? multiKeys(this.ctx, () => this.multiLast?.()) : null;
+  }
+
+  private sendMulti(run: () => void): void {
+    this.multiLast = run;
+    run();
+  }
+
+  private setTransform(layer: number, path: string, value: unknown, merge: string): void {
+    if (!this.multiOn(layer)) {
+      void this.ctx.run('prop.set', { layer, path, value, merge }, true);
+      return;
+    }
+    this.sendMulti(() => void this.ctx.run('prop.multiSet', { layer, path, value, merge }, true));
+  }
+
   private async up(e: PointerEvent): Promise<void> {
     const d = this.drag;
     this.drag = null;
+    this.multiStop?.();
+    this.multiStop = null;
+    this.multiLast = null;
     if (!d) return;
     const s = this.local(e);
     if ((d.kind === 'move' || d.kind === 'vertex') && d.hit) this.schedule();
