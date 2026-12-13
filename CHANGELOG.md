@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.77.0
+
+### Added
+
+- **Multi-Edit.** Select several layers, then drag one layer's bar in the Timeline to offset them all in time, or change a property on one of them to change the same property on all of them.
+  - The Multi-Edit button at the bottom of the Timeline chooses how the change spreads: Uniform, Linear, Relative, Additive, Multiply, Periodic or Random.
+  - The options are Proportional, Multiplier, Frequency, Signed, Seed and Amplitude.
+  - While dragging, C picks the next mode and Ctrl+C the previous one, and Up and Down change the mode's setting. The layers update without releasing the mouse, and each drag is one undo step.
+  - Agents and scripts use the same spreading through `multiEdit.set`, `layer.offset` and `prop.multiSet`.
+
 ## 0.76.1
 
 ### Fixed
