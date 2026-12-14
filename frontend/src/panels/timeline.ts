@@ -8,6 +8,7 @@ import { contextMenu, type PopupEntry } from '../ui/popup';
 import { openLayerMenu, selectForMenu } from '../ui/layer-menu';
 import { PropEditor } from '../ui/prop-editor';
 import { MULTI_LABEL, multiKeys } from '../ui/multi-edit';
+import { startWhip } from '../ui/pickwhip';
 import { promptName } from '../ui/dialogs';
 import { GraphView } from './graph';
 import { PeakCache } from '../engine/peaks';
@@ -557,7 +558,7 @@ export class TimelinePanel implements Panel {
       </span>
       <span class="fx-col fx-col-mode"><select class="fx-select fx-mini" data-f="blend" title="${TIP_MODE}" aria-label="Blend mode"></select></span>
       <span class="fx-col fx-col-matte"><select class="fx-select fx-mini" data-f="matte" title="${TIP_MATTE}" aria-label="Track matte"></select></span>
-      <span class="fx-col fx-col-parent"><select class="fx-select fx-mini" data-f="parent" title="${TIP_PARENT}" aria-label="Parent layer"></select></span>`;
+      <span class="fx-col fx-col-parent"><button class="fx-whip" type="button" title="Pick whip: drag onto another layer to make it this layer's parent" aria-label="Pick whip: parent to a layer">${icon('pickwhip', 12)}</button><select class="fx-select fx-mini" data-f="parent" title="${TIP_PARENT}" aria-label="Parent layer"></select></span>`;
     const blend = q<HTMLSelectElement>(node, '[data-f="blend"]');
     for (const b of BLENDS) blend.appendChild(Object.assign(document.createElement('option'), { value: b, textContent: b }));
     blend.addEventListener('change', () => void this.ctx.run('layer.setBlendMode', { layers: [id], mode: blend.value }));
@@ -572,6 +573,12 @@ export class TimelinePanel implements Panel {
     });
     const parent = q<HTMLSelectElement>(node, '[data-f="parent"]');
     parent.addEventListener('change', () => void this.ctx.run('layer.setParent', { layers: [id], parent: parent.value ? Number(parent.value) : null }));
+    const whip = q(node, '.fx-whip');
+    whip.dataset.automationId = `timeline.layer.${id}.whip`;
+    whip.addEventListener('pointerdown', (e) => startWhip(e, whip, (under) => this.whipRow(under, (r) => r.kind === 'layer' && r.layer.id !== id), (row) => {
+      const r = this.rowOf(row);
+      if (r?.kind === 'layer') void this.ctx.run('layer.setParent', { layers: [id], parent: r.layer.id });
+    }));
     for (const b of Array.from(node.querySelectorAll<HTMLElement>('[data-sw]'))) {
       b.dataset.automationId = `timeline.layer.${id}.${b.dataset.sw}`;
       b.addEventListener('click', (e) => {
@@ -827,7 +834,13 @@ export class TimelinePanel implements Panel {
   private createProp(node: HTMLElement, r: Extract<RowItem, { kind: 'prop' }>): void {
     const { layer, node: p } = r;
     node.dataset.automationId = `timeline.prop.${layer.id}.${p.uid}`;
-    node.innerHTML = `<span class="fx-indent"></span><button class="fx-stopwatch" type="button" title="Stopwatch: click to animate this property so its value can change over time (Alt-click adds an expression instead)" aria-label="Animate this property over time">${icon('stopwatch', 13)}</button><span class="fx-pname"></span><span class="fx-pval"></span><span class="fx-keynav"><button type="button" data-k="prev" title="Go to the previous keyframe (J)" aria-label="Previous keyframe">${icon('keyPrev', 9)}</button><button type="button" data-k="toggle" title="Add or remove a keyframe at the current time" aria-label="Add or remove keyframe">${icon('keyHollow', 10)}</button><button type="button" data-k="next" title="Go to the next keyframe (K)" aria-label="Next keyframe">${icon('keyNext', 9)}</button></span>`;
+    node.innerHTML = `<span class="fx-indent"></span><button class="fx-stopwatch" type="button" title="Stopwatch: click to animate this property so its value can change over time (Alt-click adds an expression instead)" aria-label="Animate this property over time">${icon('stopwatch', 13)}</button><span class="fx-pname"></span><span class="fx-pval"></span><span class="fx-keynav"><button type="button" data-k="prev" title="Go to the previous keyframe (J)" aria-label="Previous keyframe">${icon('keyPrev', 9)}</button><button type="button" data-k="toggle" title="Add or remove a keyframe at the current time" aria-label="Add or remove keyframe">${icon('keyHollow', 10)}</button><button type="button" data-k="next" title="Go to the next keyframe (K)" aria-label="Next keyframe">${icon('keyNext', 9)}</button></span><span class="fx-pwhip"><button class="fx-whip" type="button" title="Pick whip: drag onto another property, on this layer or another, to link this property to it with an expression" aria-label="Pick whip: link to a property">${icon('pickwhip', 12)}</button></span>`;
+    const whip = q(node, '.fx-whip');
+    whip.dataset.automationId = `timeline.prop.${layer.id}.${p.uid}.whip`;
+    whip.addEventListener('pointerdown', (e) => startWhip(e, whip, (under) => this.whipRow(under, (r) => r.kind === 'prop' && !(r.layer.id === layer.id && r.node.uid === p.uid)), (row) => {
+      const r = this.rowOf(row);
+      if (r?.kind === 'prop') void this.ctx.run('prop.pickWhip', { layer: layer.id, prop: p.uid, target: { layer: r.layer.id, prop: r.node.uid } });
+    }));
     q(node, '.fx-stopwatch').addEventListener('click', (e) => {
       e.stopPropagation();
       if (e.altKey) void this.ctx.run('prop.setExpression', { layer: layer.id, prop: p.uid });
@@ -847,8 +860,21 @@ export class TimelinePanel implements Panel {
     });
   }
 
+  private rowOf(node: HTMLElement): RowItem | undefined {
+    const key = node.dataset.key;
+    return key ? this.rows.find((r) => r.key === key) : undefined;
+  }
+
+  private whipRow(under: Element, ok: (r: RowItem) => boolean): HTMLElement | null {
+    const node = under.closest<HTMLElement>('.fx-tl-rows [data-key]');
+    if (!node || !this.rowsEl.contains(node)) return null;
+    const r = this.rowOf(node);
+    return r && ok(r) ? node : null;
+  }
+
   private updateProp(node: HTMLElement, r: Extract<RowItem, { kind: 'prop' }>): void {
     const { layer, node: p } = r;
+    q(node, '.fx-whip').style.visibility = p.static ? 'hidden' : '';
     q(node, '.fx-indent').style.width = `${r.depth * 14 + 52}px`;
     setText(q(node, '.fx-pname'), p.name);
     setClass(node, 'is-selected', p.selected);

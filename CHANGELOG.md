@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.80.0
+
+Issue #53.
+
+### Added
+
+- **Gradient Editor.** Edit Gradient... on a gradient's Colors row opens an editor with the gradient bar and its stops: click to add a stop, drag to move it or off the bar to remove it, set its Color, Opacity and Location, Reverse the stops, and preview live in the picture.
+- **Gradient Offset, Repetitions, Wrap Mode (Constant, Repeat, Mirror), Invert, Bands and Band Interpolation (Linear, Nearest)** on Gradient Fills and Gradient Strokes, for all four gradient stroke types.
+- **Taper Offset** slides a stroke's tapers along the path.
+- **Dash 2, Gap 2, Dash 3 and Gap 3** on Gradient Strokes, as on Strokes.
+- **Pick whips** in the Timeline: from a layer's Parent column onto another layer to parent it, and from any property row onto another property to link them with an expression.
+
+### Fixed
+
+- The taper and width profile were ignored by Gradient Strokes set to Along Stroke or Across Stroke.
+- Dashes were ignored by Gradient Strokes, and by any stroke with a taper, width profile or wave.
+- Trim Paths, Round Corners and the other shape operators placed below a tapered, waved or gradient stroke cut up its outline instead of its path. Such strokes are now built from the path after every operator has run.
+- The Timeline's layer switches that are off (Shy, Collapse, Frame Blending, Motion Blur, Adjustment, 3D and the others) were drawn so faint they looked missing.
+- Projects saved by earlier versions get the new settings when they are opened.
+
+## 0.79.0
+
+### Added
+
+- **Width Offset** for variable width strokes: it slides the stroke's Width Profile along the path, and animating it makes the pattern travel. With it come **Profile Start** and **Profile End** (the part of the path the profile covers) and **Profile Repeat** (Clamp, Repeat or Mirror outside that part). They sit in each stroke's Taper group, shape Gradient Strokes along or across the stroke too, and appear in projects saved by earlier versions when they are opened.
+- `shape.stroke.taper` now also sets `widthProfile`, `widthOffset`, `profileStart`, `profileEnd` and `profileRepeat`.
+
+### Fixed
+
+- The Width Profile, the taper lengths and Wave had no effect along straight segments: the width was only worked out at the ends of each straight piece, so a profile on a straight line drew a constant width and a 100 px taper stretched over the whole line. Strokes are now sampled every 3 px. Present since variable width strokes were added.
+
+## 0.78.1
+
+### Fixed
+
+- Snapping did not work when resizing a layer in the viewer, which made it impossible to fit footage exactly to the composition (#51). Dragging a corner or side handle now snaps the handle to the composition's edges and centre, other layers' edges and centres, and guides, with the snap guide line, and Shift-proportional corner drags snap too. Ctrl (Cmd) turns it the other way, as for moves. The handle now follows the pointer from where you grabbed it, so a resize lands on exact values.
+
 ## 0.78.0
 
 ### Added

@@ -432,8 +432,15 @@ pub fn stroke_taper(e: &mut Engine, p: &Json) -> Res {
         if let Some(u) = ps(p, "units") {
             set(g, "units", Value::Enum((u == "percent") as u32));
         }
-        for (k, id) in [("startLength", "startLength"), ("endLength", "endLength"), ("startWidth", "startWidth"), ("endWidth", "endWidth"), ("startEase", "startEase"), ("endEase", "endEase")] {
+        for (k, id) in [("startLength", "startLength"), ("endLength", "endLength"), ("startWidth", "startWidth"), ("endWidth", "endWidth"), ("startEase", "startEase"), ("endEase", "endEase"), ("taperOffset", "taperOffset"), ("widthOffset", "widthOffset"), ("profileStart", "profileStart"), ("profileEnd", "profileEnd")] {
             num(g, p, k, id);
+        }
+        if let Some(s) = ps(p, "widthProfile") {
+            set(g, "widthProfile", Value::Str(s.to_string()));
+        }
+        if let Some(r) = ps(p, "profileRepeat") {
+            let i = crate::model::prop::PROFILE_REPEAT.iter().position(|m| m.eq_ignore_ascii_case(r)).ok_or("profileRepeat is clamp, repeat or mirror")?;
+            set(g, "profileRepeat", Value::Enum(i as u32));
         }
         Ok(())
     })?;

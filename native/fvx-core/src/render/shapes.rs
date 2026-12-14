@@ -175,29 +175,17 @@ fn walk(c: &Ctx, contents: &Group, m: Mat3, opacity: f64) -> Out {
                         Some(Value::Str(s)) => shapeops::parse_profile(&s),
                         _ => vec![],
                     },
+                    taper_offset: c.f(t, "taperOffset", 0.0) * if c.e(t, "units") == 1 { 1.0 } else { scale },
+                    offset: c.f(t, "widthOffset", 0.0),
+                    profile_start: c.f(t, "profileStart", 0.0),
+                    profile_end: c.f(t, "profileEnd", 100.0),
+                    repeat: c.e(t, "profileRepeat"),
                 });
-                let along = item.id == "gradientStroke" && c.e(item, "type") >= 2;
-                if along {
-                    let across = c.e(item, "type") == 3;
-                    let grad = c.v(item, "colors").and_then(|v| v.as_gradient().cloned()).unwrap_or_default();
-                    let width = c.f(item, "width", 2.0) * scale;
-                    let profile = taper.as_ref().map(|t| t.profile.clone()).unwrap_or_default();
-                    let half = |t: f64| width / 2.0 * shapeops::profile_at(&profile, t);
-                    const LEVELS: usize = 192;
-                    let mut buckets: Vec<Vec<BezPath>> = vec![vec![]; LEVELS];
-                    for p in &out.paths {
-                        for (t, s, quad) in shapeops::ribbon(p, &half, if across { 48 } else { 1 }) {
-                            let u = if across { s } else { t };
-                            buckets[((u * (LEVELS - 1) as f64).round() as usize).min(LEVELS - 1)].push(quad);
-                        }
-                    }
-                    for (k, quads) in buckets.into_iter().enumerate().filter(|(_, q)| !q.is_empty()) {
-                        let col = grad.sample(k as f64 / (LEVELS - 1) as f64);
-                        let paint = Paint::Solid([col[0] as f32, col[1] as f32, col[2] as f32, col[3] as f32]);
-                        out.ops.push(DrawOp { paths: quads, paint, opacity: op_opacity, kind: OpKind::Fill { even_odd: false }, transform: Mat3::IDENTITY, surf: here.clone() });
-                    }
-                    continue;
-                }
+                let along = (item.id == "gradientStroke" && c.e(item, "type") >= 2).then(|| shapeops::AlongGrad {
+                    across: c.e(item, "type") == 3,
+                    grad: c.v(item, "colors").and_then(|v| v.as_gradient().cloned()).unwrap_or_default(),
+                    map: grad_map(c, item),
+                });
                 let wave = item.sub("wave").map(|w| shapeops::WaveSpec {
                     amount: c.f(w, "amount", 0.0),
                     cycles_units: c.e(w, "units") == 1,
@@ -205,13 +193,18 @@ fn walk(c: &Ctx, contents: &Group, m: Mat3, opacity: f64) -> Out {
                     cycles: c.f(w, "cycles", 10.0),
                     phase: c.f(w, "phase", 0.0),
                 });
-                let tapering = taper.as_ref().is_some_and(|t| (t.start_len > 0.0 && t.start_w < 100.0) || (t.end_len > 0.0 && t.end_w < 100.0) || !t.profile.is_empty()) || wave.as_ref().is_some_and(|w| w.amount > 0.0);
-                if tapering {
-                    let t = taper.unwrap_or(shapeops::Taper { percent: false, start_len: 0.0, end_len: 0.0, start_w: 100.0, end_w: 100.0, start_ease: 0.0, end_ease: 0.0, profile: vec![] });
-                    let w = wave.unwrap_or(shapeops::WaveSpec { amount: 0.0, cycles_units: false, wavelength: 20.0, cycles: 10.0, phase: 0.0 });
-                    let width = c.f(item, "width", 2.0) * scale;
-                    let polys: Vec<BezPath> = out.paths.iter().flat_map(|p| shapeops::tapered(p, width, c.e(item, "cap"), &t, &w)).collect();
-                    out.ops.push(DrawOp { paths: polys, paint, opacity: op_opacity, kind: OpKind::Fill { even_odd: false }, transform: Mat3::IDENTITY, surf: here.clone() });
+                let waving = wave.as_ref().is_some_and(|w| w.amount > 0.0);
+                if along.is_some() || waving || taper.as_ref().is_some_and(|t| t.active()) {
+                    let spec = shapeops::StrokeSpec {
+                        width: c.f(item, "width", 2.0) * scale,
+                        cap: c.e(item, "cap"),
+                        taper: taper.unwrap_or_else(shapeops::Taper::plain),
+                        wave: wave.unwrap_or(shapeops::WaveSpec { amount: 0.0, cycles_units: false, wavelength: 20.0, cycles: 10.0, phase: 0.0 }),
+                        dashes,
+                        dash_offset: c.f(item, "dashOffset", 0.0) * scale,
+                        along,
+                    };
+                    out.ops.push(DrawOp { paths: out.paths.clone(), paint, opacity: op_opacity, kind: OpKind::Shaped(Arc::new(spec)), transform: Mat3::IDENTITY, surf: here.clone() });
                     continue;
                 }
                 out.ops.push(DrawOp {
@@ -363,8 +356,20 @@ fn operate(out: &mut Out, f: impl Fn(&[BezPath]) -> Vec<BezPath>) {
     }
 }
 
+fn grad_map(c: &Ctx, item: &Group) -> shapeops::GradMap {
+    shapeops::GradMap {
+        offset: c.f(item, "gradOffset", 0.0),
+        reps: c.f(item, "repetitions", 1.0),
+        wrap: c.e(item, "wrap"),
+        invert: c.v(item, "invert").is_some_and(|v| v.boolean()),
+        bands: c.f(item, "bands", 256.0).round().clamp(1.0, 4096.0) as u32,
+        nearest: c.e(item, "bandInterp") == 1,
+    }
+}
+
 fn gradient_paint(c: &Ctx, item: &Group) -> Paint {
     let grad = c.v(item, "colors").and_then(|v| v.as_gradient().cloned()).unwrap_or_default();
+    let grad = grad_map(c, item).bake(&grad);
     let start = c.v2(item, "start", [0.0; 2]);
     let end = c.v2(item, "end", [100.0, 0.0]);
     if c.e(item, "type") == 1 {
@@ -380,7 +385,30 @@ pub fn shape_ops(ev: &Eval, layer: &Layer) -> Vec<DrawOp> {
     let out = walk(&c, contents, Mat3::IDENTITY, 1.0);
     let mut ops = out.ops;
     ops.reverse();
-    ops
+    ops.into_iter().flat_map(expand_shaped).collect()
+}
+
+fn expand_shaped(op: DrawOp) -> Vec<DrawOp> {
+    let OpKind::Shaped(spec) = &op.kind else { return vec![op] };
+    let mut plain = vec![];
+    let mut by: std::collections::BTreeMap<[u8; 4], Vec<BezPath>> = std::collections::BTreeMap::new();
+    for p in &op.paths {
+        for (col, poly) in shapeops::shaped(p, spec) {
+            match col {
+                None => plain.push(poly),
+                Some(c) => by.entry(c.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)).or_default().push(poly),
+            }
+        }
+    }
+    let mk = |paths: Vec<BezPath>, paint: Paint| DrawOp { paths, paint, opacity: op.opacity, kind: OpKind::Fill { even_odd: false }, transform: op.transform, surf: op.surf.clone() };
+    let mut v = vec![];
+    if !plain.is_empty() {
+        v.push(mk(plain, op.paint.clone()));
+    }
+    for (k, polys) in by {
+        v.push(mk(polys, Paint::Solid(k.map(|x| x as f32 / 255.0))));
+    }
+    v
 }
 
 pub fn shape_paths(ev: &Eval, layer: &Layer) -> Vec<(u64, BezPath)> {

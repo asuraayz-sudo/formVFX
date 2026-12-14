@@ -28,6 +28,7 @@ fn mesh_pixmap(cols: usize, rows: usize, colors: &[[f32; 4]], opacity: f32) -> O
 pub enum OpKind {
     Fill { even_odd: bool },
     Stroke { width: f64, cap: u32, join: u32, miter: f64, dash: Vec<f64>, dash_offset: f64 },
+    Shaped(std::sync::Arc<super::shapeops::StrokeSpec>),
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -70,6 +71,7 @@ impl DrawOp {
                 let s = self.transform.max_scale();
                 width * s * if *join == 0 { miter.max(1.0) } else { 1.0 } / 2.0 + 1.0
             }
+            OpKind::Shaped(spec) => spec.width * self.transform.max_scale() + 1.0,
             _ => 1.0,
         };
         Some([b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad])
@@ -171,6 +173,7 @@ pub fn rasterize(ops: &[DrawOp], m: &Mat3, w: usize, h: usize, x0: i64, y0: i64)
                 };
                 pm.stroke_path(&path, &paint, &stroke, tr, None);
             }
+            OpKind::Shaped(_) => {}
         }
     }
     Some(Img::from_pixmap(&pm))

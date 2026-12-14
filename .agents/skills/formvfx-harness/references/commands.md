@@ -800,7 +800,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `shape.dashes.remove` Remove Dash or Gap
   `{layer?, prop?: stroke uid}`
 - `shape.stroke.taper` Stroke Taper
-  `{layer?, prop?: stroke uid, units?: pixels|percent, startLength?, endLength?, startWidth? (%), endWidth? (%), startEase? (%), endEase? (%)}`
+  `{layer?, prop?: stroke uid, units?: pixels|percent, startLength?, endLength?, startWidth? (%), endWidth? (%), startEase? (%), endEase? (%), taperOffset? (in the Length Units: slides the start and end tapers along the path; a closed path wraps round), widthProfile? ("position:width, ..." in %, e.g. "0:20, 50:100, 100:20"), widthOffset? (% of the path, slides the profile along it; animate it to make the pattern travel), profileStart? (%), profileEnd? (%) (the part of the path the profile covers), profileRepeat?: clamp|repeat|mirror (outside that part)}`
 - `shape.stroke.wave` Stroke Wave
   `{layer?, prop?: stroke uid, amount? (%), units?: pixels|cycles, wavelength?, cycles?, phase? (°)}`
 

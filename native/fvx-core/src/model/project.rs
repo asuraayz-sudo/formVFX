@@ -1175,6 +1175,7 @@ impl Project {
             for l in c.layers.iter_mut() {
                 if only.is_none_or(|(cid, lid)| cid == it.id && lid == l.id) {
                     prop::upgrade_3d_options(l, &mut Ids(next_uid));
+                    prop::upgrade_strokes(&mut l.props, &mut Ids(next_uid));
                 }
             }
         }

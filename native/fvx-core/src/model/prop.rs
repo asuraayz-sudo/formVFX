@@ -1007,8 +1007,75 @@ pub fn shape_kind_alias(kind: &str) -> &str {
     }
 }
 
+pub const PROFILE_REPEAT: [&str; 3] = ["Clamp", "Repeat", "Mirror"];
+
+fn width_profile_extras(ids: &mut Ids) -> Vec<Prop> {
+    vec![
+        ids.prop("widthOffset", "Width Offset", Value::Num(0.0), Ui::slider(-100_000.0, 100_000.0, -100.0, 100.0, 1)),
+        ids.prop("profileStart", "Profile Start", Value::Num(0.0), Ui::slider(0.0, 100.0, 0.0, 100.0, 1)),
+        ids.prop("profileEnd", "Profile End", Value::Num(100.0), Ui::slider(0.0, 100.0, 0.0, 100.0, 1)),
+        ids.prop("profileRepeat", "Profile Repeat", Value::Enum(0), Ui::popup(&PROFILE_REPEAT)),
+    ]
+}
+
+pub const GRADIENT_WRAP: [&str; 3] = ["Constant", "Repeat", "Mirror"];
+pub const BAND_INTERP: [&str; 2] = ["Linear", "Nearest"];
+
+fn gradient_extras(ids: &mut Ids) -> Vec<Prop> {
+    vec![
+        ids.prop("gradOffset", "Gradient Offset", Value::Num(0.0), Ui::slider(-100_000.0, 100_000.0, -100.0, 100.0, 1)),
+        ids.prop("repetitions", "Repetitions", Value::Num(1.0), Ui::slider(0.0, 1000.0, 1.0, 10.0, 2)),
+        ids.prop("wrap", "Wrap Mode", Value::Enum(0), Ui::popup(&GRADIENT_WRAP)),
+        ids.prop("invert", "Invert", Value::Bool(false), Ui::Checkbox),
+        ids.prop("bands", "Bands", Value::Num(256.0), Ui::slider(1.0, 4096.0, 2.0, 256.0, 0)),
+        ids.prop("bandInterp", "Band Interpolation", Value::Enum(0), Ui::popup(&BAND_INTERP)),
+    ]
+}
+
+fn more_dashes(ids: &mut Ids) -> Vec<Prop> {
+    vec![
+        ids.prop("dash2", "Dash 2", Value::Num(0.0), Ui::slider(0.0, 10_000.0, 0.0, 200.0, 1)),
+        ids.prop("gap2", "Gap 2", Value::Num(0.0), Ui::slider(0.0, 10_000.0, 0.0, 200.0, 1)),
+        ids.prop("dash3", "Dash 3", Value::Num(0.0), Ui::slider(0.0, 10_000.0, 0.0, 200.0, 1)),
+        ids.prop("gap3", "Gap 3", Value::Num(0.0), Ui::slider(0.0, 10_000.0, 0.0, 200.0, 1)),
+    ]
+}
+
+fn taper_offset(ids: &mut Ids) -> Prop {
+    ids.prop("taperOffset", "Taper Offset", Value::Num(0.0), Ui::slider(-100_000.0, 100_000.0, -500.0, 500.0, 1))
+}
+
+pub fn upgrade_strokes(g: &mut Group, ids: &mut Ids) {
+    for sub in g.groups_mut() {
+        match sub.id.as_str() {
+            "taper" => {
+                if sub.get("taperOffset").is_none() {
+                    let extras = vec![taper_offset(ids)];
+                    add_missing(sub, "endEase", extras);
+                }
+                if sub.get("widthOffset").is_none() {
+                    let extras = width_profile_extras(ids);
+                    add_missing(sub, "widthProfile", extras);
+                }
+            }
+            "gradientFill" | "gradientStroke" => {
+                if sub.get("bands").is_none() {
+                    let extras = gradient_extras(ids);
+                    add_missing(sub, "colors", extras);
+                }
+                if sub.id == "gradientStroke" && sub.get("dash2").is_none() {
+                    let extras = more_dashes(ids);
+                    add_missing(sub, "gap", extras);
+                }
+            }
+            _ => {}
+        }
+        upgrade_strokes(sub, ids);
+    }
+}
+
 pub fn stroke_taper(ids: &mut Ids) -> Group {
-    let c = vec![
+    let mut c = vec![
         p(ids.prop("units", "Length Units", Value::Enum(0), Ui::popup(&["Pixels", "Percent"]))),
         p(ids.prop("startLength", "Start Length", Value::Num(0.0), Ui::slider(0.0, 100_000.0, 0.0, 500.0, 1))),
         p(ids.prop("endLength", "End Length", Value::Num(0.0), Ui::slider(0.0, 100_000.0, 0.0, 500.0, 1))),
@@ -1016,8 +1083,10 @@ pub fn stroke_taper(ids: &mut Ids) -> Group {
         p(ids.prop("endWidth", "End Width", Value::Num(100.0), Ui::slider(0.0, 100.0, 0.0, 100.0, 1))),
         p(ids.prop("startEase", "Start Ease", Value::Num(0.0), Ui::slider(0.0, 100.0, 0.0, 100.0, 1))),
         p(ids.prop("endEase", "End Ease", Value::Num(0.0), Ui::slider(0.0, 100.0, 0.0, 100.0, 1))),
+        p(taper_offset(ids)),
         p(ids.prop("widthProfile", "Width Profile", Value::Str(String::new()), Ui::Text)),
     ];
+    c.extend(width_profile_extras(ids).into_iter().map(p));
     ids.group("taper", "Taper", GroupKind::Plain, c)
 }
 
@@ -1113,8 +1182,9 @@ pub fn shape_item(ids: &mut Ids, kind: &str, name: Option<&str>) -> Option<Group
                 p(ids.prop("start", "Start Point", Value::Vec2([0.0, 0.0]), Ui::Point)),
                 p(ids.prop("end", "End Point", Value::Vec2([100.0, 0.0]), Ui::Point)),
                 p(ids.prop("colors", "Colors", Value::Gradient(Gradient::default()), Ui::Gradient)),
-                p(ids.prop("opacity", "Opacity", Value::Num(100.0), Ui::slider(0.0, 100.0, 0.0, 100.0, 0))),
             ];
+            c.extend(gradient_extras(ids).into_iter().map(p));
+            c.push(p(ids.prop("opacity", "Opacity", Value::Num(100.0), Ui::slider(0.0, 100.0, 0.0, 100.0, 0))));
             if stroke {
                 c.push(p(ids.prop("width", "Stroke Width", Value::Num(2.0), Ui::slider(0.0, 100_000.0, 0.0, 100.0, 1))));
                 c.push(p(ids.prop("cap", "Line Cap", Value::Enum(0), Ui::popup(&LINE_CAPS))));
@@ -1122,6 +1192,7 @@ pub fn shape_item(ids: &mut Ids, kind: &str, name: Option<&str>) -> Option<Group
                 c.push(p(ids.prop("miter", "Miter Limit", Value::Num(4.0), Ui::slider(1.0, 100.0, 1.0, 10.0, 1))));
                 c.push(p(ids.prop("dash", "Dash", Value::Num(0.0), Ui::slider(0.0, 10_000.0, 0.0, 200.0, 1))));
                 c.push(p(ids.prop("gap", "Gap", Value::Num(0.0), Ui::slider(0.0, 10_000.0, 0.0, 200.0, 1))));
+                c.extend(more_dashes(ids).into_iter().map(p));
                 c.push(p(ids.prop("dashOffset", "Offset", Value::Num(0.0), Ui::slider(-10_000.0, 10_000.0, -200.0, 200.0, 1))));
                 c.push(g(stroke_taper(ids)));
                 c.push(g(stroke_wave(ids)));

@@ -29,7 +29,7 @@ type Drag =
   | { kind: 'newGuide'; vertical: boolean; pos: number }
   | { kind: 'marquee'; start: P; cur: P; add: boolean }
   | { kind: 'move'; start: P; items: Array<{ id: number; pos0: number[]; toParent: number[][] | null }>; merge: string; moved: boolean; shift: boolean; snap: { from: SnapPoints; to: SnapPoints; scale: P } | null; hit: SnapHit | null }
-  | { kind: 'scale'; layer: number; anchor: P; start: P; toLocal: number[][]; s0: number[]; axes: [boolean, boolean]; merge: string; prop: boolean }
+  | { kind: 'scale'; layer: number; anchor: P; start: P; toLocal: number[][]; s0: number[]; axes: [boolean, boolean]; merge: string; prop: boolean; handle: P; snap: { from: SnapPoints; to: SnapPoints } | null; hit: SnapHit | null }
   | { kind: 'rotate'; layer: number; anchor: P; start: P; r0: number; merge: string }
   | { kind: 'panBehind'; layer: number; start: P; a0: number[]; p0: number[]; toLocal: number[][]; toParent: number[][] | null; merge: string }
   | { kind: 'shape'; start: P; cur: P }
@@ -1142,7 +1142,7 @@ export class ViewerPanel implements Panel {
     const d = this.drag;
     const g = this.g;
     if (!d) return;
-    if ((d.kind === 'move' || d.kind === 'vertex') && d.hit && (d.hit.x !== null || d.hit.y !== null)) {
+    if ((d.kind === 'move' || d.kind === 'vertex' || d.kind === 'scale') && d.hit && (d.hit.x !== null || d.hit.y !== null)) {
       const w = this.canvas.width / this.dpr;
       const h = this.canvas.height / this.dpr;
       g.strokeStyle = this.css('--fx-snap', '#f97316');
@@ -1488,7 +1488,7 @@ export class ViewerPanel implements Panel {
       const hi = hs.findIndex((h) => dist(h, s) <= 7);
       if (hi >= 0 && l.toLocal && l.anchor) {
         const s0 = await this.posOf(l.id, 'transform/scale');
-        this.drag = { kind: 'scale', layer: l.id, anchor: l.anchor, start: c, toLocal: l.toLocal, s0, axes: hi === 4 || hi === 6 ? [false, true] : hi === 5 || hi === 7 ? [true, false] : [true, true], merge: await this.ctx.gesture(), prop: e.shiftKey && hi < 4 };
+        this.drag = { kind: 'scale', layer: l.id, anchor: l.anchor, start: c, toLocal: l.toLocal, s0, axes: hi === 4 || hi === 6 ? [false, true] : hi === 5 || hi === 7 ? [true, false] : [true, true], merge: await this.ctx.gesture(), prop: e.shiftKey && hi < 4, handle: handles(l.quad)[hi], snap: this.scaleSnapSetup(l.id, l.quad, hi, !!l.is3d), hit: null };
         this.armMulti(l.id);
         return;
       }
@@ -1610,6 +1610,26 @@ export class ViewerPanel implements Panel {
     const others = ov.layers.filter((l) => !ids.includes(l.id) && l.visible && l.quad && !l.camera && !l.light).map((l) => l.quad as P[]);
     const anchors = moving.flatMap((l) => (l.anchor ? [l.anchor as P] : []));
     return { from: movingPoints(moving.map((l) => l.quad as P[]), anchors), to: snapTargets(ov.width, ov.height, others, ov.guides ?? []), scale };
+  }
+
+  private scaleSnapSetup(id: number, quad: P[], hi: number, is3d: boolean): { from: SnapPoints; to: SnapPoints } | null {
+    const ov = this.ov;
+    if (!ov || is3d || quad.length !== 4) return null;
+    const e1 = sub(quad[1], quad[0]);
+    const e2 = sub(quad[2], quad[1]);
+    const flat = (v: P): boolean => Math.abs(v[0]) < 0.01 * Math.hypot(v[0], v[1]) || Math.abs(v[1]) < 0.01 * Math.hypot(v[0], v[1]);
+    if (!flat(e1) || !flat(e2)) return null;
+    const hs = handles(quad);
+    const h = hs[hi];
+    let sx = true;
+    let sy = true;
+    if (hi >= 4) {
+      const v = sub(h, hs[hi === 4 ? 6 : hi === 5 ? 7 : hi === 6 ? 4 : 5]);
+      sx = Math.abs(v[0]) > Math.abs(v[1]);
+      sy = !sx;
+    }
+    const others = ov.layers.filter((o) => o.id !== id && o.visible && o.quad && !o.camera && !o.light).map((o) => o.quad as P[]);
+    return { from: { x: sx ? [h[0]] : [], y: sy ? [h[1]] : [] }, to: snapTargets(ov.width, ov.height, others, ov.guides ?? []) };
   }
 
   private vertexSnapSetup(points: P[]): { from: SnapPoints; to: SnapPoints } | null {
@@ -1795,16 +1815,41 @@ export class ViewerPanel implements Panel {
         return;
       }
       case 'scale': {
+        const had = d.hit;
+        d.hit = null;
+        let delta = sub(c, d.start);
+        if (d.snap && !!this.ctx.store.state?.snapping !== (e.ctrlKey || e.metaKey)) {
+          const r = snapMove(d.snap.from, delta, d.snap.to, 8 / this.zoom);
+          delta = r.delta;
+          d.hit = r.hit;
+        }
+        const cur = add(d.handle, delta);
         const a = apply(d.toLocal, d.anchor);
-        const p0 = sub(apply(d.toLocal, d.start), a);
-        const p1 = sub(apply(d.toLocal, c), a);
+        const p0 = sub(apply(d.toLocal, d.handle), a);
+        const p1 = sub(apply(d.toLocal, cur), a);
         let fx = d.axes[0] && Math.abs(p0[0]) > 1e-3 ? p1[0] / p0[0] : 1;
         let fy = d.axes[1] && Math.abs(p0[1]) > 1e-3 ? p1[1] / p0[1] : 1;
         if (d.prop || e.shiftKey) {
+          const hx = d.hit?.x ?? null;
+          const hy = d.hit?.y ?? null;
           const d2 = p0[0] * p0[0] + p0[1] * p0[1];
-          const k = d2 > 1e-6 ? (p1[0] * p0[0] + p1[1] * p0[1]) / d2 : 1;
+          let k = d2 > 1e-6 ? (p1[0] * p0[0] + p1[1] * p0[1]) / d2 : 1;
+          const kx = Math.abs(p0[0]) > 1e-3 ? p1[0] / p0[0] : k;
+          const ky = Math.abs(p0[1]) > 1e-3 ? p1[1] / p0[1] : k;
+          const m = d.toLocal;
+          const swapped = Math.abs(m[0][1]) > Math.abs(m[0][0]);
+          const kHx = swapped ? ky : kx;
+          const kHy = swapped ? kx : ky;
+          if (hx !== null) {
+            k = kHx;
+            if (d.hit) d.hit.y = null;
+          } else if (hy !== null) {
+            k = kHy;
+            if (d.hit) d.hit.x = null;
+          }
           fx = fy = k;
         }
+        if (had?.x !== d.hit?.x || had?.y !== d.hit?.y) this.schedule();
         const v = [d.s0[0] * fx, d.s0[1] * fy, ...(d.s0.length > 2 ? [d.s0[2]] : [])];
         this.setTransform(d.layer, 'transform/scale', v, d.merge);
         return;
@@ -1949,7 +1994,7 @@ export class ViewerPanel implements Panel {
     this.multiLast = null;
     if (!d) return;
     const s = this.local(e);
-    if ((d.kind === 'move' || d.kind === 'vertex') && d.hit) this.schedule();
+    if ((d.kind === 'move' || d.kind === 'vertex' || d.kind === 'scale') && d.hit) this.schedule();
     if (d.kind === 'ofx') {
       while (d.busy) await new Promise((r) => setTimeout(r, 16));
       await this.ofxPen(d, 'up', apply(d.toLocal, this.toComp(s)));
