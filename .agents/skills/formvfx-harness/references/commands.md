@@ -2,11 +2,11 @@
 
 Generated from the formvfx engine by `./formvfx agents sync`; do not edit by hand.
 
-760 commands in 67 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
+767 commands in 67 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
 
 ## Contents
 
-`file` (60) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (32) `layer` (123) `prop` (18) `keys` (36) `anim` (8) `time` (13) `markers` (5) `effect` (20) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (7) `track` (26) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (6) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `mesh` (3) `multiEdit` (1) `physics` (1) `proc` (14) `recipe` (11) `rig` (2) `stage` (1)
+`file` (60) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (32) `layer` (123) `prop` (25) `keys` (36) `anim` (8) `time` (13) `markers` (5) `effect` (20) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (7) `track` (26) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (6) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `mesh` (3) `multiEdit` (1) `physics` (1) `proc` (14) `recipe` (11) `rig` (2) `stage` (1)
 
 ## file
 
@@ -562,6 +562,20 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `{layer?, prop}`
 - `prop.renameGroup` Rename
   `{layer?, prop, name}`
+- `prop.addModifier` Add Modifier
+  `{layer?, path|prop, kind: noise|oscillator|envelope|cycles|limits|audio, params?, dim? (one dimension, or all), influence? (0-100)} adds a live modifier on top of the keyframes; nothing is baked. noise {amplitude, frequency (Hz), octaves, roughness, seed, offset (s), blend: add|multiply|replace}; oscillator {wave: sine|triangle|square|sawtooth, amplitude, frequency (Hz), phase (deg), offset, duty (%, square), blend}; envelope {reference, points: [[layer s, gain]]}; cycles {before|after: none|repeat|offset|mirror, countBefore, countAfter (0 forever)}; limits {useMin, min, useMax, max}; audio {layer? (the composition's mix when absent), lowHz, highHz, mode: amplitude|beat, gain, offset, threshold (0-1), attack (s), release (s), sensitivity, minInterval (s), decay (s), blend} -> {id, modifiers}`
+- `prop.setModifier` Edit Modifier
+  `{layer?, path|prop, id, params? (merged), enabled?, influence?, dim? (null for all), merge?} · an Audio modifier listens again when its layer or band changes`
+- `prop.removeModifier` Remove Modifier
+  `{layer?, path|prop, id}`
+- `prop.moveModifier` Reorder Modifier
+  `{layer?, path|prop, id, index (0-based)} · Cycles always works on the keyframes first`
+- `prop.modifiers` Property Modifiers
+  `{layer?, path|prop} -> {modifiers: [{id, kind, enabled, dim, influence, params, analysed, beats}], kinds}`
+- `prop.analyseAudio` Analyse Audio for Modifier
+  `{layer?, path|prop, id} · listens to the composition (or params.layer) again after the audio changed -> {beats}`
+- `prop.bakeModifiers` Bake Modifiers
+  `{layer?, path|prop, start?, end? (comp s; the layer's span in the work area)} · one keyframe per frame of the evaluated value, then removes the modifiers`
 - `prop.separateDimensions` Separate Dimensions · Animation
   `{layer?, value?}`
 - `prop.moveGroup` Move Group
@@ -587,7 +601,7 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
 - `keys.interpolation` Keyframe Interpolation · Animation · Cmd+Alt+K
   `{interpolation?: linear|bezier|continuousBezier|autoBezier|catmullRom|cubic|horizontal|broken|custom|hold, in?, out?, inSpeed?, inInfluence?, outSpeed?, outInfluence? (custom), spatial?: linear|autoBezier, roving?: bool}`
 - `keys.easingPreset` Easing Preset
-  `{preset: sine|quad|cubic|quart|quint|expo|circ|back|elastic|bounce|none, direction?: in|out|inOut, strength? (0-100, 100), overshoot? (back, elastic), applyTo?: out|in|both, merge?} shapes the span from each selected keyframe to the next`
+  `{preset: sine|quad|cubic|quart|quint|expo|circ|back|elastic|bounce|none, direction?: in|out|inOut, strength? (0-100, 100), overshoot? (back, elastic; amplitude is the same), period? (elastic, 0.05-2, 0.3), bounces? (bounce, 0-12), bounciness? (bounce, 0-0.95), applyTo?: out|in|both, merge?} shapes the span from each selected keyframe to the next`
 - `keys.easingInfo` Keyframe Easing Info
   `{layer?, path|prop, time (layer s)} or the selected keyframes -> {keys: [{prop, time, in, out, continuous, outEasing, inEasing}]}`
 - `keys.velocity` Keyframe Velocity · Animation · Cmd+Shift+K

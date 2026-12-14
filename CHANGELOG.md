@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.81.0
+
+Issue #55.
+
+### Added
+
+- **Keyframe Inspector** in the Graph Editor: the selected keyframe's Time and Value, its interpolation (Hold, Linear, Bezier, Auto Bezier, Continuous Bezier, Catmull-Rom, Cubic Spline, Horizontal, or one of the ten easing presets with In, Out or In and Out), and the preset's settings: Strength, Overshoot for Back, Amplitude and Period for Elastic, Bounces and Bounciness for Bounce. The button at the end of the Graph Editor's bar shows and hides it.
+- **Modifiers** on any number, point or colour property, live on top of its keyframes: Noise, Oscillator (sine, triangle, square, sawtooth), Envelope, Cycles (repeat, repeat with offset, mirror, before and after the keys), Limits and Audio. Each has Influence, a Dimension and an on switch, and they stack in order. The Graph Editor draws the keyframes' own curve dashed under the result. Bake Modifiers turns the result into keyframes.
+- **Audio-driven properties:** the Audio modifier follows the loudness of a frequency band (bass, mids, highs, everything or your own range) of the composition's mix or one audio layer, with Multiplier, Offset, Threshold, Attack and Release, or sends a pulse on every beat its beat detector finds, with Sensitivity, Beat Gap and Beat Decay. Changing a setting changes the property at once; nothing is baked.
+- Commands `prop.addModifier`, `prop.setModifier`, `prop.removeModifier`, `prop.moveModifier`, `prop.modifiers`, `prop.analyseAudio` and `prop.bakeModifiers`; `keys.easingPreset` takes `period`, `bounces`, `bounciness` and `amplitude`.
+
+### Fixed
+
+- Dragging on empty space in the Graph Editor did not draw a selection box. It now selects every keyframe inside the box; Shift, Ctrl or Cmd adds to the selection.
+- Right-clicking in the Graph Editor cleared the keyframe selection and opened the browser's own menu (Back, Forward, Reload). It now opens the keyframe menu that the Timeline has, plus Add Modifier and Select All Keyframes.
+- A layer's motion path in the Composition viewer showed no Bezier handles until a path was already curved, so a new two-keyframe path could not be bent. Every keyframe now shows its handles, and dragging one bends the path.
+
 ## 0.80.0
 
 Issue #53.

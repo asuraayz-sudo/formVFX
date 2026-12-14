@@ -57,7 +57,7 @@ The reference compositor's side comes from its vendor's public documentation and
 | # | Capability | formvfx | Trace | Verified |
 | ---: | --- | --- | --- | --- |
 | 18 | Keyframes with linear, Bezier, continuous, auto Bezier, hold and roving interpolation | Full | `prop.addKey`, `keys.*`, `set_keyframes`; Timeline keyframes and context menus | yes |
-| 19 | Graph Editor: value and speed graphs, influence handles | Full | `ui.graph` samples, `keys.transform`, `keys.setEase`; keys and their influence and speed handles drag in both graphs | handles |
+| 19 | Graph Editor: value and speed graphs, influence handles | Full | `ui.graph` samples, `keys.transform`, `keys.setEase`; keys and their influence and speed handles drag in both graphs; since 0.81.0 marquee selection, the keyframe right-click menu, the Keyframe Inspector with easing preset settings, and live property modifiers (Noise, Oscillator, Envelope, Cycles, Limits, Audio with a beat detector; `prop.addModifier` and siblings) | handles |
 | 20 | Motion paths in the viewer, auto-orient | Full | motion paths drawn from `overlays`; tangent handles drag through `keys.setSpatialTangents` (Alt breaks them); `layer.autoOrient` | tangents |
 | 21 | Keyframe Assistant: easy ease, exponential scale, sequence, time-reverse, convert audio to keyframes | Full | `keys.easyEase*`, `keys.exponentialScale`, `keys.timeReverse`, `keys.audioToKeyframes` | easy ease |
 | 22 | Wiggler, Smoother, Motion Sketch | Full | Wiggler, Smoother and Motion Sketch panels over `keys.wiggle`, `keys.smooth`, `motion.sketch`; Motion Sketch records the pointer in the Composition viewer with capture speed and smoothing | yes |
