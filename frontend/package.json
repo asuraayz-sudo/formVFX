@@ -1,7 +1,7 @@
 {
   "name": "formvfx",
   "private": true,
-  "version": "0.79.0",
+  "version": "0.80.0",
   "description": "formvfx · motion graphics and visual effects in the form family",
   "license": "Apache-2.0",
   "type": "module",
