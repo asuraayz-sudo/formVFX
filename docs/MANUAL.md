@@ -68,6 +68,7 @@ Composition > Composition Flowchart shows the composition as a graph and works a
 ## Shapes, masks and paths
 
 - Shape layers hold groups of paths, fills and strokes; Add (in the Timeline) inserts every standard shape operator: Merge Paths, Offset Paths, Pucker & Bloat, Repeater, Round Corners, Trim Paths, Twist, Wiggle Paths, Wiggle Transform and Zig Zag. Strokes can be dashed, tapered and wavy.
+- Variable width strokes: each stroke's Taper group sets Start and End Length, Width and Ease for the ends, and a Width Profile for the whole length, written as position:width pairs in percent, for example `0:20, 50:100, 100:20` (thin, full in the middle, thin). Width Offset slides the profile along the path; animate it to make the pattern travel. Profile Start and Profile End set the part of the path the profile covers, and Profile Repeat chooses what happens outside it: Clamp holds the end widths, Repeat starts the profile again, and Mirror runs it backwards. The profile also shapes Gradient Strokes set to Along Stroke or Across Stroke.
 - Paste SVG to get shape layers; Layer > Create makes shapes or masks from text and shapes from a vector layer; Layer > Auto-trace traces a layer's alpha into masks.
 - Layer > Mask: new masks, modes, inversion, locking. Masks take variable feather points and their own motion blur. Window > Create Nulls from Paths links path points and nulls.
 

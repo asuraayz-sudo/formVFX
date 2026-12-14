@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.79.0
+
+### Added
+
+- **Width Offset** for variable width strokes: it slides the stroke's Width Profile along the path, and animating it makes the pattern travel. With it come **Profile Start** and **Profile End** (the part of the path the profile covers) and **Profile Repeat** (Clamp, Repeat or Mirror outside that part). They sit in each stroke's Taper group, shape Gradient Strokes along or across the stroke too, and appear in projects saved by earlier versions when they are opened.
+- `shape.stroke.taper` now also sets `widthProfile`, `widthOffset`, `profileStart`, `profileEnd` and `profileRepeat`.
+
+### Fixed
+
+- The Width Profile, the taper lengths and Wave had no effect along straight segments: the width was only worked out at the ends of each straight piece, so a profile on a straight line drew a constant width and a 100 px taper stretched over the whole line. Strokes are now sampled every 3 px. Present since variable width strokes were added.
+
 ## 0.78.1
 
 ### Fixed
