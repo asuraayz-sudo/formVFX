@@ -1,6 +1,7 @@
 import type { Ctx } from '../app/ctx';
 import type { LayerRow, PropNode } from '../engine/types';
-import { el, setText } from './dom';
+import { el, q, setText } from './dom';
+import { editGradient, gradientCss, type GradStop } from './gradient-editor';
 import { angleText, parseAngle, Scrub, select, Swatch } from './widgets';
 import { promptName } from './dialogs';
 import { multiKeys } from './multi-edit';
@@ -29,6 +30,8 @@ export class PropEditor {
   private popup: HTMLSelectElement | null = null;
   private check: HTMLInputElement | null = null;
   private textEl: HTMLElement | null = null;
+  private gradChip: HTMLElement | null = null;
+  private gradBg = '';
   private merge: string | null = null;
   private stopKeys: (() => void) | null = null;
   private last: unknown = undefined;
@@ -182,7 +185,23 @@ export class PropEditor {
       this.el.appendChild(t);
       return;
     }
-    const label = n.vt === 'path' ? 'Shape...' : n.vt === 'gradient' ? 'Edit Gradient...' : String(n.vt);
+    if (n.vt === 'gradient') {
+      const b = el<HTMLButtonElement>('<button class="fx-value-grad" type="button" title="Edit the gradient\'s colour and opacity stops"><span class="fx-grad-chip"></span><span>Edit Gradient...</span></button>');
+      b.dataset.automationId = `prop.${this.layer.id}.${n.uid}.gradient`;
+      this.gradChip = q(b, '.fx-grad-chip');
+      this.gradChip.style.background = gradientCss((v as GradStop[]) || []);
+      b.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const start = ((this.node.v as GradStop[]) || []).map((s) => [...s] as GradStop);
+        this.begin();
+        const done = await editGradient(start, (s) => this.set(s));
+        if (done) this.set(done);
+        this.end();
+      });
+      this.el.appendChild(b);
+      return;
+    }
+    const label = n.vt === 'path' ? 'Shape...' : String(n.vt);
     const b = el('<span class="fx-value-muted"></span>');
     setText(b, label);
     this.el.appendChild(b);
@@ -197,5 +216,12 @@ export class PropEditor {
     if (this.check && this.check.checked !== !!v) this.check.checked = !!v;
     if (this.popup && n.vt === 'enum' && this.popup.value !== String(v) && document.activeElement !== this.popup) this.popup.value = String(v);
     if (this.textEl) setText(this.textEl, String(v ?? '').slice(0, 60) || '(empty)');
+    if (this.gradChip) {
+      const bg = gradientCss((v as GradStop[]) || []);
+      if (this.gradBg !== bg) {
+        this.gradBg = bg;
+        this.gradChip.style.background = bg;
+      }
+    }
   }
 }
