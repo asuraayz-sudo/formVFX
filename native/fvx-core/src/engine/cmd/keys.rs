@@ -448,8 +448,11 @@ pub fn easing_preset(e: &mut Engine, p: &Json) -> Res {
             None => EaseDir::InOut,
         };
         let strength = pf(p, "strength").unwrap_or(100.0).clamp(0.0, 100.0);
-        let overshoot = pf(p, "overshoot").filter(|_| kind.overshoots());
-        Some(Easing { kind, dir, strength, overshoot })
+        let overshoot = pf(p, "overshoot").or_else(|| pf(p, "amplitude")).filter(|_| kind.overshoots());
+        let period = pf(p, "period").filter(|_| kind == EaseKind::Elastic).map(|x| x.clamp(0.05, 2.0));
+        let bounces = pf(p, "bounces").filter(|_| kind == EaseKind::Bounce).map(|x| x.round().clamp(0.0, 12.0));
+        let bounciness = pf(p, "bounciness").filter(|_| kind == EaseKind::Bounce).map(|x| x.clamp(0.0, 0.95));
+        Some(Easing { kind, dir, strength, overshoot, period, bounces, bounciness })
     };
     let side = ps(p, "applyTo").unwrap_or("out").to_ascii_lowercase();
     if !matches!(side.as_str(), "out" | "in" | "both") {

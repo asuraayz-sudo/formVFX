@@ -52,17 +52,19 @@ pub fn active(prop: &Prop) -> bool {
 }
 
 pub fn evaluate(ev: &Eval, layer: &Layer, prop: &Prop) -> Value {
+    let lt = layer.layer_time(ev.t);
     if !active(prop) {
-        return prop.at(layer.layer_time(ev.t));
+        return prop.eval_at(lt);
     }
-    run(ev, layer, prop, None).unwrap_or_else(|_| prop.at(layer.layer_time(ev.t)))
+    prop.modify(lt, run(ev, layer, prop, None).unwrap_or_else(|_| prop.keyed_at(lt)))
 }
 
 pub fn evaluate_text(ev: &Eval, layer: &Layer, prop: &Prop, index: f64, total: f64, selector: [f64; 3]) -> Value {
+    let lt = layer.layer_time(ev.t);
     if !active(prop) {
-        return prop.at(layer.layer_time(ev.t));
+        return prop.eval_at(lt);
     }
-    run(ev, layer, prop, Some([index, total, selector[0], selector[1], selector[2]])).unwrap_or_else(|_| prop.at(layer.layer_time(ev.t)))
+    prop.modify(lt, run(ev, layer, prop, Some([index, total, selector[0], selector[1], selector[2]])).unwrap_or_else(|_| prop.keyed_at(lt)))
 }
 
 pub fn check(ev: &Eval, layer: &Layer, prop: &Prop) -> Option<String> {
@@ -118,7 +120,7 @@ fn run(ev: &Eval, layer: &Layer, prop: &Prop, text_vars: Option<[f64; 5]>) -> Re
             let mut it = Interp::new(cx);
             match it.run(prog) {
                 Ok(v) => {
-                    let pre = prop.at(layer.layer_time(ev.t));
+                    let pre = prop.keyed_at(layer.layer_time(ev.t));
                     match host::from_v(&mut it, &v, &pre) {
                         Ok(out) => Ok(prop.ui.clamp(out)),
                         Err(f) => Err(message(&mut it, f)),

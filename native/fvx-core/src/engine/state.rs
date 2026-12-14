@@ -21,6 +21,17 @@ fn interp(i: Interp, auto: bool) -> &'static str {
     }
 }
 
+fn interp_name(k: &crate::model::Key) -> &'static str {
+    use crate::model::key::Tangent;
+    match k.tangent {
+        Tangent::CatmullRom => "catmullRom",
+        Tangent::Cubic => "cubic",
+        Tangent::Horizontal => "horizontal",
+        Tangent::Manual if k.continuous && !k.auto_bezier => "continuousBezier",
+        Tangent::Manual => "manual",
+    }
+}
+
 pub fn marker_json(m: &Marker) -> Json {
     json!({
         "time": m.time, "duration": m.duration, "comment": m.comment, "label": label_name(m.label), "color": label_rgb(m.label), "chapter": m.chapter, "protected": m.protected,
@@ -384,6 +395,7 @@ impl Engine {
             let dims = pr.value.dims().max(1);
             let mut values = Vec::with_capacity(n);
             let mut speeds = Vec::with_capacity(n);
+            let mut keyed = vec![];
             let h = (t1 - t0).abs() / n as f64 * 0.5 + 1e-4;
             for i in 0..n {
                 let ct = t0 + (t1 - t0) * i as f64 / (n - 1) as f64;
@@ -392,6 +404,11 @@ impl Engine {
                 let mut row = vec![ct];
                 row.extend(v.iter().take(dims));
                 values.push(row);
+                if pr.has_modifiers() {
+                    let mut kr = vec![ct];
+                    kr.extend(pr.keyed_at(l.layer_time(ct)).components().iter().take(dims));
+                    keyed.push(kr);
+                }
                 let a = Eval::new(&self.project, cid, comp, ct - h).value(l, pr);
                 let b = Eval::new(&self.project, cid, comp, ct + h).value(l, pr);
                 let (ca, cb) = (a.components(), b.components());
@@ -417,10 +434,12 @@ impl Engine {
                         "in": interp(k.in_interp, k.auto_bezier), "out": interp(k.out_interp, k.auto_bezier),
                         "inEase": (0..edims).map(|d| side(d, false)).collect::<Vec<_>>(), "outEase": (0..edims).map(|d| side(d, true)).collect::<Vec<_>>(),
                         "selected": sel.iter().any(|s| same_time(*s, k.time)),
+                        "easing": k.easing.map(|x| x.to_json()), "tangent": interp_name(k),
                     })
                 })
                 .collect();
-            out.push(json!({"uid": uid, "name": pr.name, "dims": dims, "spatial": pr.spatial, "values": values, "speeds": speeds, "keys": keys}));
+            let modifiers: Vec<Json> = pr.modifiers.iter().map(|m| m.to_json()).collect();
+            out.push(json!({"uid": uid, "name": pr.name, "dims": dims, "spatial": pr.spatial, "values": values, "speeds": speeds, "keyed": keyed, "keys": keys, "modifiers": modifiers}));
         }
         Ok(json!({"layer": lid, "t0": t0, "t1": t1, "props": out}))
     }
@@ -559,13 +578,21 @@ fn motion_json(ev: &Eval, l: &Layer, pos: &Prop, sel: &[super::KeyRef]) -> Json 
         .map(|(i, k)| {
             let v = k.value.vec3();
             let (tin, tout) = crate::model::key::spatial_tangents(&pos.keys, i);
-            let has_in = i > 0 && (tin[0] != 0.0 || tin[1] != 0.0);
-            let has_out = i + 1 < pos.keys.len() && (tout[0] != 0.0 || tout[1] != 0.0);
+            let flat = |t: [f64; 3]| t[0] == 0.0 && t[1] == 0.0;
+            let third = |j: usize| {
+                let o = pos.keys[j].value.vec3();
+                [(o[0] - v[0]) / 3.0, (o[1] - v[1]) / 3.0, (o[2] - v[2]) / 3.0]
+            };
+            let tin = if i > 0 && flat(tin) { third(i - 1) } else { tin };
+            let tout = if i + 1 < pos.keys.len() && flat(tout) { third(i + 1) } else { tout };
+            let has_in = i > 0 && !flat(tin);
+            let has_out = i + 1 < pos.keys.len() && !flat(tout);
             json!({
                 "time": k.time, "compTime": l.comp_time(k.time), "p": ap(v), "value": v,
                 "selected": sel.iter().any(|s| s.layer == l.id && s.prop == pos.uid && same_time(s.time, k.time)),
                 "in": if has_in { json!(ap([v[0] + tin[0], v[1] + tin[1], v[2] + tin[2]])) } else { Json::Null },
                 "out": if has_out { json!(ap([v[0] + tout[0], v[1] + tout[1], v[2] + tout[2]])) } else { Json::Null },
+                "auto": k.spatial_auto,
             })
         })
         .collect();

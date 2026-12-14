@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 
 use serde_json::{Value as Json, json};
 
-use super::cmd::{aep, behavior, browser, camtrack, cloner, color, comp, dataitems, deps, edit, physics, rig, slices, editing, effect, essential, expression, file, fill, footage, formats, passes, usd, help, keys, keytools, layer, layermisc, markers, mask, maskshape, multi, paint, project, ptemplates, puppet, recipe, replace, responsive, roto, prop, script, session, shapes, styles, text, textanim, three, time, timeline, track, view3d, viewer, viewing, vr, warp, watch, extensions};
+use super::cmd::{aep, behavior, browser, camtrack, cloner, color, comp, dataitems, deps, edit, physics, rig, slices, editing, effect, essential, expression, file, fill, footage, formats, passes, usd, help, keys, keytools, layer, layermisc, markers, mask, maskshape, modifiers, multi, paint, project, ptemplates, puppet, recipe, replace, responsive, roto, prop, script, session, shapes, styles, text, textanim, three, time, timeline, track, view3d, viewer, viewing, vr, warp, watch, extensions};
 use super::{Engine, Res, export, rq};
 
 pub type Handler = fn(&mut Engine, &Json) -> Res;
@@ -285,6 +285,13 @@ pub static COMMANDS: &[Cmd] = &[
     c("prop.removeGroup", "Remove", "", "", "{layer?, prop (a mask, effect, shape item or animator uid)}", U, prop::remove_group),
     c("prop.duplicateGroup", "Duplicate", "", "", "{layer?, prop}", U, prop::duplicate_group),
     c("prop.renameGroup", "Rename", "", "", "{layer?, prop, name}", U, prop::rename_group),
+    c("prop.addModifier", "Add Modifier", "", "", "{layer?, path|prop, kind: noise|oscillator|envelope|cycles|limits|audio, params?, dim? (one dimension, or all), influence? (0-100)} adds a live modifier on top of the keyframes; nothing is baked. noise {amplitude, frequency (Hz), octaves, roughness, seed, offset (s), blend: add|multiply|replace}; oscillator {wave: sine|triangle|square|sawtooth, amplitude, frequency (Hz), phase (deg), offset, duty (%, square), blend}; envelope {reference, points: [[layer s, gain]]}; cycles {before|after: none|repeat|offset|mirror, countBefore, countAfter (0 forever)}; limits {useMin, min, useMax, max}; audio {layer? (the composition's mix when absent), lowHz, highHz, mode: amplitude|beat, gain, offset, threshold (0-1), attack (s), release (s), sensitivity, minInterval (s), decay (s), blend} -> {id, modifiers}", U, modifiers::add),
+    c("prop.setModifier", "Edit Modifier", "", "", "{layer?, path|prop, id, params? (merged), enabled?, influence?, dim? (null for all), merge?} · an Audio modifier listens again when its layer or band changes", U, modifiers::set),
+    c("prop.removeModifier", "Remove Modifier", "", "", "{layer?, path|prop, id}", U, modifiers::remove),
+    c("prop.moveModifier", "Reorder Modifier", "", "", "{layer?, path|prop, id, index (0-based)} · Cycles always works on the keyframes first", U, modifiers::move_to),
+    c("prop.modifiers", "Property Modifiers", "", "", "{layer?, path|prop} -> {modifiers: [{id, kind, enabled, dim, influence, params, analysed, beats}], kinds}", Q, modifiers::list),
+    c("prop.analyseAudio", "Analyse Audio for Modifier", "", "", "{layer?, path|prop, id} · listens to the composition (or params.layer) again after the audio changed -> {beats}", U, modifiers::analyse_cmd),
+    c("prop.bakeModifiers", "Bake Modifiers", "", "", "{layer?, path|prop, start?, end? (comp s; the layer's span in the work area)} · one keyframe per frame of the evaluated value, then removes the modifiers", U, modifiers::bake),
     c("keys.select", "Select Keyframes", "", "", "{keys: [{layer, prop|path, time (layer s)}], add?: bool, toggle?: bool}", N, keys::select),
     c("keys.set", "Edit Keyframe", "", "", "{layer?, path|prop, time (layer s), newTime?, value?, merge?}", U, keys::set),
     c("keys.move", "Move Keyframes", "", "", "{delta (s), merge?}", U, keys::move_keys),
@@ -294,7 +301,7 @@ pub static COMMANDS: &[Cmd] = &[
     c("keys.easyEaseIn", "Easy Ease In", "Animation/Keyframe Assistant", "Shift+F9", "{}", U, keys::easy_ease_in),
     c("keys.easyEaseOut", "Easy Ease Out", "Animation/Keyframe Assistant", "Cmd+Shift+F9", "{}", U, keys::easy_ease_out),
     c("keys.interpolation", "Keyframe Interpolation...", "Animation", "Cmd+Alt+K", "{interpolation?: linear|bezier|continuousBezier|autoBezier|catmullRom|cubic|horizontal|broken|custom|hold, in?, out?, inSpeed?, inInfluence?, outSpeed?, outInfluence? (custom), spatial?: linear|autoBezier, roving?: bool}", U, keys::interpolation),
-    c("keys.easingPreset", "Easing Preset", "", "", "{preset: sine|quad|cubic|quart|quint|expo|circ|back|elastic|bounce|none, direction?: in|out|inOut, strength? (0-100, 100), overshoot? (back, elastic), applyTo?: out|in|both, merge?} shapes the span from each selected keyframe to the next", U, keys::easing_preset),
+    c("keys.easingPreset", "Easing Preset", "", "", "{preset: sine|quad|cubic|quart|quint|expo|circ|back|elastic|bounce|none, direction?: in|out|inOut, strength? (0-100, 100), overshoot? (back, elastic; amplitude is the same), period? (elastic, 0.05-2, 0.3), bounces? (bounce, 0-12), bounciness? (bounce, 0-0.95), applyTo?: out|in|both, merge?} shapes the span from each selected keyframe to the next", U, keys::easing_preset),
     c("keys.easingInfo", "Keyframe Easing Info", "", "", "{layer?, path|prop, time (layer s)} or the selected keyframes -> {keys: [{prop, time, in, out, continuous, outEasing, inEasing}]}", Q, keys::easing_info),
     c("keys.velocity", "Keyframe Velocity...", "Animation", "Cmd+Shift+K", "{inSpeed?, inInfluence?, outSpeed?, outInfluence?}", U, keys::velocity),
     c("keys.setEase", "Set Keyframe Ease", "", "", "{layer?, path|prop, time (layer s), side: in|out, dim?, speed?, influence?, merge?}", U, keys::set_ease),

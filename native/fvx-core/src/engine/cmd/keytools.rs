@@ -439,7 +439,7 @@ pub fn exponential_scale(e: &mut Engine, _: &Json) -> Res {
     Ok(json!({"added": n}))
 }
 
-fn magnitudes(x: &[f64]) -> Vec<f64> {
+pub(crate) fn magnitudes(x: &[f64]) -> Vec<f64> {
     let n = x.len().max(2).next_power_of_two();
     let mut re: Vec<f64> = x.iter().copied().chain(std::iter::repeat(0.0)).take(n).collect();
     let mut im = vec![0.0f64; n];
