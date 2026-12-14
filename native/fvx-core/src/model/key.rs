@@ -125,6 +125,32 @@ pub struct Easing {
     pub strength: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overshoot: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub period: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bounces: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bounciness: Option<f64>,
+}
+
+fn bounce_shaped(u: f64, bounces: f64, bounciness: f64) -> f64 {
+    let n = bounces.round().clamp(0.0, 12.0) as i32;
+    let s = bounciness.clamp(0.0, 0.95).sqrt();
+    let total = 1.0 + (1..=n).map(|i| 2.0 * s.powi(i)).sum::<f64>();
+    let x = u.clamp(0.0, 1.0) * total;
+    if x <= 1.0 {
+        return x * x;
+    }
+    let mut at = 1.0;
+    for i in 1..=n {
+        let w = 2.0 * s.powi(i);
+        if x <= at + w {
+            let c = (x - at) / w * 2.0 - 1.0;
+            return 1.0 - s.powi(2 * i) * (1.0 - c * c);
+        }
+        at += w;
+    }
+    1.0
 }
 
 fn bounce_out(u: f64) -> f64 {
@@ -143,9 +169,10 @@ fn bounce_out(u: f64) -> f64 {
     }
 }
 
-fn ease_in(kind: EaseKind, u: f64, over: Option<f64>) -> f64 {
+fn ease_in(ez: &Easing, u: f64) -> f64 {
     use std::f64::consts::PI;
-    match kind {
+    let over = ez.overshoot;
+    match ez.kind {
         EaseKind::Sine => 1.0 - (u * PI / 2.0).cos(),
         EaseKind::Quad => u * u,
         EaseKind::Cubic => u * u * u,
@@ -165,10 +192,11 @@ fn ease_in(kind: EaseKind, u: f64, over: Option<f64>) -> f64 {
                 return u.clamp(0.0, 1.0);
             }
             let a = over.unwrap_or(1.0).clamp(1.0, 10.0);
-            let p = 0.3;
+            let p = ez.period.unwrap_or(0.3).clamp(0.05, 2.0);
             let s = p / (2.0 * PI) * (1.0 / a).asin();
             -(a * 2f64.powf(10.0 * (u - 1.0)) * ((u - 1.0 - s) * 2.0 * PI / p).sin())
         }
+        EaseKind::Bounce if ez.bounces.is_some() || ez.bounciness.is_some() => 1.0 - bounce_shaped(1.0 - u, ez.bounces.unwrap_or(3.0), ez.bounciness.unwrap_or(0.25)),
         EaseKind::Bounce => 1.0 - bounce_out(1.0 - u),
     }
 }
@@ -176,18 +204,17 @@ fn ease_in(kind: EaseKind, u: f64, over: Option<f64>) -> f64 {
 impl Easing {
     pub fn shape(&self, u: f64) -> f64 {
         let u = u.clamp(0.0, 1.0);
-        let (k, o) = (self.kind, self.overshoot);
         let e = match self.dir {
-            EaseDir::In => ease_in(k, u, o),
-            EaseDir::Out => 1.0 - ease_in(k, 1.0 - u, o),
-            EaseDir::InOut if u < 0.5 => ease_in(k, 2.0 * u, o) / 2.0,
-            EaseDir::InOut => 1.0 - ease_in(k, 2.0 - 2.0 * u, o) / 2.0,
+            EaseDir::In => ease_in(self, u),
+            EaseDir::Out => 1.0 - ease_in(self, 1.0 - u),
+            EaseDir::InOut if u < 0.5 => ease_in(self, 2.0 * u) / 2.0,
+            EaseDir::InOut => 1.0 - ease_in(self, 2.0 - 2.0 * u) / 2.0,
         };
         u + (e - u) * self.strength.clamp(0.0, 100.0) / 100.0
     }
 
     pub fn to_json(&self) -> serde_json::Value {
-        serde_json::json!({"preset": self.kind.name(), "direction": self.dir.name(), "strength": self.strength, "overshoot": self.overshoot})
+        serde_json::json!({"preset": self.kind.name(), "direction": self.dir.name(), "strength": self.strength, "overshoot": self.overshoot, "period": self.period, "bounces": self.bounces, "bounciness": self.bounciness})
     }
 }
 

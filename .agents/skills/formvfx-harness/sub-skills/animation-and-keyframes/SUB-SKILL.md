@@ -58,7 +58,13 @@ Influence 33% is the default ease. 60 to 85% on the arriving side gives the long
 
 - `keys.wiggle {frequency, magnitude, noise: smooth|jagged, dimensions: one|same|independent}` adds random keys between the selected keys.
 - `keys.smooth {tolerance}` thins hand-made or tracked keys.
-- For continuous wiggle without keys, use the expression `wiggle(freq, amount)`.
+- For continuous wiggle without keys, use the expression `wiggle(freq, amount)`, or a Noise modifier (below), which the person can tune in the Graph Editor's Keyframe Inspector.
+
+## Easing presets and modifiers
+
+- `keys.easingPreset {preset: elastic, direction: out, amplitude, period}` or `{preset: bounce, direction: out, bounces, bounciness}` shapes the span after each selected key; `back` takes `overshoot`, every preset takes `strength`.
+- Modifiers are live layers on top of one property's keys; the Graph Editor draws the result over the keys' own dashed curve, and nothing is baked: `prop.addModifier {layer, path, kind, params}` with kind `noise` (amplitude, frequency), `oscillator` (wave: sine|triangle|square|sawtooth, amplitude, frequency, phase), `envelope` (reference, points [[layer s, gain]]), `cycles` (before|after: repeat|offset|mirror, a loop without an expression), `limits` (min, max) or `audio`. Change one with `prop.setModifier {layer, path, id, params}`; list them with `prop.modifiers`; `prop.bakeModifiers` turns the result into keys.
+- Audio-reactive motion: `prop.addModifier {kind: audio, params: {lowHz: 20, highHz: 200, mode: amplitude|beat, gain, threshold, release}}` listens to the composition's mix (or `params.layer`); `mode: beat` pulses on each detected beat with `decay`. `gain` is the value added at full loudness or at a beat's peak. After the audio itself changes, `prop.analyseAudio {layer, path, id}`.
 
 ## Time
 

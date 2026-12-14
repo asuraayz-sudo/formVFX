@@ -32,6 +32,7 @@ pub mod layermisc;
 pub mod markers;
 pub mod mask;
 pub mod maskshape;
+pub mod modifiers;
 pub mod paint;
 pub mod physics;
 pub mod project;

@@ -117,11 +117,11 @@ impl<'a> Cx<'a> {
 
     pub fn eval_prop(&self, c: u64, layer: &'a Layer, prop: &'a Prop, t: f64) -> Value {
         if self.is_self(c, layer, prop) {
-            return prop.at(layer.layer_time(t));
+            return prop.keyed_at(layer.layer_time(t));
         }
         match self.comp_of(c) {
             Some(comp) => Eval::new(self.project, c, comp, t).value(layer, prop),
-            None => prop.at(layer.layer_time(t)),
+            None => prop.eval_at(layer.layer_time(t)),
         }
     }
 
@@ -261,7 +261,7 @@ pub fn context(it: &mut Interp, name: &str) -> Result<Option<V>, Flow> {
     let cx = &it.cx;
     Ok(Some(match name {
         "time" => V::Num(cx.time),
-        "value" => to_v(cx.comp_id, cx.layer, cx.prop, &cx.prop.at(cx.layer.layer_time(cx.time))),
+        "value" => to_v(cx.comp_id, cx.layer, cx.prop, &cx.prop.keyed_at(cx.layer.layer_time(cx.time))),
         "thisComp" => hv(H::Comp(cx.comp_id)),
         "thisLayer" => hv(H::Layer(cx.comp_id, cx.layer.id)),
         "thisProperty" => hv(H::Prop(cx.comp_id, cx.layer.id, cx.prop.uid)),

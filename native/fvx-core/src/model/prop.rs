@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::key::{self, Key};
+use super::modifier::{self, Modifier};
 use super::path::BezPath;
 use super::value::{Gradient, TextDoc, Value};
 
@@ -69,6 +70,8 @@ pub struct Prop {
     pub keys: Vec<Key>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expr: Option<Expr>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modifiers: Vec<Modifier>,
     pub ui: Ui,
     #[serde(default)]
     pub spatial: bool,
@@ -92,6 +95,7 @@ impl Prop {
             value,
             keys: vec![],
             expr: None,
+            modifiers: vec![],
             ui,
             spatial: false,
             static_only: false,
@@ -130,6 +134,30 @@ impl Prop {
             return self.value.clone();
         }
         key::value_at(&self.keys, t, self.spatial).unwrap_or_else(|| self.value.clone())
+    }
+
+    pub fn has_modifiers(&self) -> bool {
+        self.modifiers.iter().any(|m| m.enabled)
+    }
+
+    pub fn keyed_at(&self, t: f64) -> Value {
+        if self.keys.len() >= 2 && modifier::has_time_modifiers(&self.modifiers)
+            && let Some(v) = modifier::cycled(&self.keys, &self.modifiers, self.spatial, t)
+        {
+            return v;
+        }
+        self.at(t)
+    }
+
+    pub fn modify(&self, t: f64, v: Value) -> Value {
+        if self.modifiers.is_empty() {
+            return v;
+        }
+        self.ui.clamp(modifier::apply(&self.modifiers, t, v))
+    }
+
+    pub fn eval_at(&self, t: f64) -> Value {
+        self.modify(t, self.keyed_at(t))
     }
 }
 
@@ -472,7 +500,7 @@ impl Group {
 
     pub fn any_animated(&self) -> bool {
         self.children.iter().any(|c| match c {
-            Node::Prop(p) => p.is_animated() || p.expr.as_ref().is_some_and(|e| e.enabled),
+            Node::Prop(p) => p.is_animated() || p.has_modifiers() || p.expr.as_ref().is_some_and(|e| e.enabled),
             Node::Group(g) => g.any_animated(),
         })
     }

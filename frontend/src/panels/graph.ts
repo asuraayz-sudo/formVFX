@@ -1,8 +1,21 @@
 import type { Ctx } from '../app/ctx';
-import { el } from '../ui/dom';
+import { el, setClass, setHidden } from '../ui/dom';
 import { icon } from '../ui/icons';
+import { contextMenu, type PopupEntry } from '../ui/popup';
+import { GraphSide, MODIFIER_KINDS } from './graph-side';
+import { keyframeMenu } from './keymenu';
 
-interface GraphKey {
+export interface GraphEasing {
+  preset: string;
+  direction: string;
+  strength: number;
+  overshoot: number | null;
+  period: number | null;
+  bounces: number | null;
+  bounciness: number | null;
+}
+
+export interface GraphKey {
   time: number;
   layerTime: number;
   value: number[];
@@ -11,23 +24,40 @@ interface GraphKey {
   inEase: Array<{ speed: number; influence: number } | null>;
   outEase: Array<{ speed: number; influence: number } | null>;
   selected: boolean;
+  easing?: GraphEasing | null;
+  tangent?: string;
 }
 
-interface GraphProp {
+export interface GraphModifier {
+  id: number;
+  kind: string;
+  label: string;
+  enabled: boolean;
+  dim: number | null;
+  influence: number;
+  params: Record<string, unknown>;
+  analysed: boolean;
+  beats: number | null;
+}
+
+export interface GraphProp {
   uid: number;
   name: string;
   dims: number;
   spatial: boolean;
   values: number[][];
   speeds: number[][];
+  keyed?: number[][];
   keys: GraphKey[];
+  modifiers: GraphModifier[];
 }
 
 const COLORS = ['#ff6b6b', '#5fd068', '#5aa9ff', '#f6c453'];
 
 type GDrag =
   | { kind: 'key'; prop: number; t0: number; v0: number; time: number; merge: string; applied: number; valueApplied: number; dim: number }
-  | { kind: 'handle'; layer: number; prop: number; time: number; side: 'in' | 'out'; dim: number | null; keyTime: number; keyValue: number; span: number; speed: number; merge: string };
+  | { kind: 'handle'; layer: number; prop: number; time: number; side: 'in' | 'out'; dim: number | null; keyTime: number; keyValue: number; span: number; speed: number; merge: string }
+  | { kind: 'marquee'; x0: number; y0: number; x1: number; y1: number; add: boolean };
 
 interface Handle {
   x: number;
@@ -61,6 +91,8 @@ export class GraphView {
   private pressing: Promise<void> = Promise.resolve();
   private loading = false;
   private dirty = false;
+  private readonly side: GraphSide;
+  private sideOn = true;
 
   constructor(private readonly ctx: Ctx, private readonly host: HTMLElement) {
     const bar = el(`<div class="fx-graph-bar">
@@ -74,9 +106,21 @@ export class GraphView {
       <button class="fx-link" type="button" data-c="keys.easyEaseIn" title="Ease In: slow down gently as the value arrives at selected keyframes">Ease In</button>
       <button class="fx-link" type="button" data-c="keys.easyEaseOut" title="Ease Out: leave selected keyframes gently, then speed up">Ease Out</button>
       <button class="fx-link" type="button" data-c="prop.separateDimensions" title="Separate Dimensions: animate X, Y and Z of a position on their own curves">Separate</button>
+      <span class="fx-graph-grow"></span>
+      <button class="cv-icon-btn is-active" type="button" data-side title="Keyframe Inspector: time, value, interpolation, easing and modifiers of the selected keyframes" aria-label="Keyframe Inspector" data-automation-id="graph.inspectorToggle">${icon('panelProps', 14)}</button>
     </div>`);
     this.canvas = el<HTMLCanvasElement>('<canvas class="fx-graph-canvas" data-automation-id="timeline.graph"></canvas>');
-    host.append(bar, this.canvas);
+    this.side = new GraphSide(ctx);
+    const body = el('<div class="fx-graph-body"></div>');
+    body.append(this.canvas, this.side.el);
+    host.append(bar, body);
+    const sideBtn = bar.querySelector<HTMLElement>('[data-side]') as HTMLElement;
+    sideBtn.addEventListener('click', () => {
+      this.sideOn = !this.sideOn;
+      setClass(sideBtn, 'is-active', this.sideOn);
+      setHidden(this.side.el, !this.sideOn);
+    });
+    this.canvas.addEventListener('contextmenu', (e) => void this.menu(e));
     for (const b of Array.from(bar.querySelectorAll<HTMLElement>('[data-m]'))) {
       b.addEventListener('click', () => {
         this.mode = b.dataset.m as 'value' | 'speed';
@@ -144,7 +188,45 @@ export class GraphView {
     } finally {
       this.loading = false;
     }
+    this.side.sync(this.data);
     this.drawNow();
+  }
+
+  private async menu(e: MouseEvent): Promise<void> {
+    e.preventDefault();
+    if (this.drag) return;
+    const r = this.canvas.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    const h = this.mode === 'value' ? this.hit(x, y) : null;
+    const marker = this.mode === 'speed' ? this.handles(r.height).find((m) => Math.hypot(m.kx - x, m.ky - y) <= 6) : null;
+    const target = h ? { layer: this.layerOf(h.prop.uid), prop: h.prop, key: h.key } : marker ? { layer: marker.layer, prop: marker.prop, key: marker.key } : null;
+    const add = (layer: number, prop: GraphProp): PopupEntry => ({
+      label: `Add Modifier to ${prop.name}`,
+      children: MODIFIER_KINDS.map(([kind, label]): PopupEntry => ({ label, run: () => void this.ctx.run('prop.addModifier', { layer, prop: prop.uid, kind }) })),
+    });
+    const visible = this.data.map((d) => ({ layer: d.layer, prop: d.prop.uid }));
+    const general: PopupEntry[] = [
+      { label: 'Select All Keyframes', enabled: visible.length > 0, run: () => void this.ctx.run('keys.selectAll', { visible }) },
+      { label: 'Deselect Keyframes', run: () => void this.ctx.run('keys.select', { keys: [] }) },
+    ];
+    if (target) {
+      const ensure = async (): Promise<void> => {
+        if (!target.key.selected) await this.ctx.run('keys.select', { keys: [{ layer: target.layer, prop: target.prop.uid, time: target.key.layerTime }] });
+      };
+      const items = keyframeMenu(this.ctx, ensure);
+      items.push('-', add(target.layer, target.prop), ...this.bakeItems(target.layer, target.prop), '-', ...general);
+      contextMenu(e.clientX, e.clientY, items);
+      return;
+    }
+    const items: PopupEntry[] = [...general];
+    for (const d of this.data) items.push('-', add(d.layer, d.prop), ...this.bakeItems(d.layer, d.prop));
+    contextMenu(e.clientX, e.clientY, items);
+  }
+
+  private bakeItems(layer: number, prop: GraphProp): PopupEntry[] {
+    if (!prop.modifiers.length) return [];
+    return [{ label: `Bake Modifiers of ${prop.name} into Keyframes`, run: () => void this.ctx.run('prop.bakeModifiers', { layer, prop: prop.uid }) }];
   }
 
   draw(t0: number, t1: number, toX: (t: number) => number): void {
@@ -250,6 +332,24 @@ export class GraphView {
     for (const { prop } of this.data) {
       const rows = this.mode === 'value' ? prop.values : prop.speeds;
       const dims = Math.max(1, (rows[0]?.length ?? 1) - 1);
+      if (this.mode === 'value' && prop.keyed?.length) {
+        g.setLineDash([4, 4]);
+        g.lineWidth = 1;
+        for (let d = 0; d < dims; d++) {
+          g.strokeStyle = COLORS[d % COLORS.length];
+          g.globalAlpha = 0.45;
+          g.beginPath();
+          prop.keyed.forEach((r, i) => {
+            const x = this.toX(r[0]);
+            const y = this.yOf(r[d + 1], H);
+            if (i) g.lineTo(x, y);
+            else g.moveTo(x, y);
+          });
+          g.stroke();
+        }
+        g.globalAlpha = 1;
+        g.setLineDash([]);
+      }
       for (let d = 0; d < dims; d++) {
         g.strokeStyle = COLORS[d % COLORS.length];
         g.lineWidth = 1.5;
@@ -296,6 +396,34 @@ export class GraphView {
       g.strokeStyle = accent;
       g.stroke();
     }
+    const d = this.drag;
+    if (d?.kind === 'marquee') {
+      const x = Math.min(d.x0, d.x1);
+      const y = Math.min(d.y0, d.y1);
+      g.fillStyle = 'rgba(249,115,22,0.10)';
+      g.fillRect(x, y, Math.abs(d.x1 - d.x0), Math.abs(d.y1 - d.y0));
+      g.strokeStyle = accent;
+      g.lineWidth = 1;
+      g.setLineDash([3, 3]);
+      g.strokeRect(Math.round(x) + 0.5, Math.round(y) + 0.5, Math.round(Math.abs(d.x1 - d.x0)), Math.round(Math.abs(d.y1 - d.y0)));
+      g.setLineDash([]);
+    }
+  }
+
+  private inMarquee(d: { x0: number; y0: number; x1: number; y1: number }): Array<{ layer: number; prop: number; time: number }> {
+    const H = this.canvas.height / this.dpr;
+    const [xa, xb] = [Math.min(d.x0, d.x1), Math.max(d.x0, d.x1)];
+    const [ya, yb] = [Math.min(d.y0, d.y1), Math.max(d.y0, d.y1)];
+    const out: Array<{ layer: number; prop: number; time: number }> = [];
+    for (const { layer, prop } of this.data) {
+      for (const k of prop.keys) {
+        const x = this.toX(k.time);
+        if (x < xa || x > xb) continue;
+        const ys = this.mode === 'value' ? k.value.map((v) => this.yOf(v, H)) : this.handles(H).filter((h) => h.key === k).map((h) => h.ky);
+        if (ys.some((y) => y >= ya && y <= yb)) out.push({ layer, prop: prop.uid, time: k.layerTime });
+      }
+    }
+    return out;
   }
 
   private hitHandle(x: number, y: number): Handle | null {
@@ -321,6 +449,7 @@ export class GraphView {
   }
 
   private async down(e: PointerEvent): Promise<void> {
+    if (e.button !== 0) return;
     const r = this.canvas.getBoundingClientRect();
     const x = e.clientX - r.left;
     const y = e.clientY - r.top;
@@ -333,17 +462,22 @@ export class GraphView {
     if (this.mode === 'speed') {
       const marker = this.handles(this.canvas.height / this.dpr).find((m) => Math.hypot(m.kx - x, m.ky - y) <= 6);
       if (marker) await this.ctx.run('keys.select', { keys: [{ layer: marker.layer, prop: marker.prop.uid, time: marker.key.layerTime }], add: e.shiftKey });
-      else void this.ctx.run('keys.select', { keys: [] }, true);
+      else this.startMarquee(e, x, y);
       return;
     }
     const h = this.hit(x, y);
     if (!h) {
-      void this.ctx.run('keys.select', { keys: [] }, true);
+      this.startMarquee(e, x, y);
       return;
     }
     this.canvas.setPointerCapture(e.pointerId);
     await this.ctx.run('keys.select', { keys: [{ layer: this.layerOf(h.prop.uid), prop: h.prop.uid, time: h.key.layerTime }], add: e.shiftKey });
     this.drag = { kind: 'key', prop: h.prop.uid, t0: x, v0: y, time: h.key.layerTime, merge: await this.ctx.gesture(), applied: 0, valueApplied: 0, dim: h.dim };
+  }
+
+  private startMarquee(e: PointerEvent, x: number, y: number): void {
+    this.canvas.setPointerCapture(e.pointerId);
+    this.drag = { kind: 'marquee', x0: x, y0: y, x1: x, y1: y, add: e.shiftKey || e.ctrlKey || e.metaKey };
   }
 
   private move(e: PointerEvent): void {
@@ -353,6 +487,12 @@ export class GraphView {
     const H = r.height;
     const x = e.clientX - r.left;
     const y = e.clientY - r.top;
+    if (d.kind === 'marquee') {
+      d.x1 = x;
+      d.y1 = y;
+      this.drawNow();
+      return;
+    }
     if (d.kind === 'handle') {
       const dir = d.side === 'in' ? -1 : 1;
       const dt = (this.timeAt(x) - d.keyTime) * dir;
@@ -375,7 +515,15 @@ export class GraphView {
   }
 
   private up(): void {
-    if (this.drag) this.ctx.endGesture();
+    const d = this.drag;
     this.drag = null;
+    if (d?.kind === 'marquee') {
+      const tiny = Math.abs(d.x1 - d.x0) < 3 && Math.abs(d.y1 - d.y0) < 3;
+      const keys = tiny ? [] : this.inMarquee(d);
+      if (!(tiny && d.add)) void this.ctx.run('keys.select', { keys, add: d.add }, true);
+      this.drawNow();
+      return;
+    }
+    if (d) this.ctx.endGesture();
   }
 }
