@@ -11,6 +11,7 @@ import { MULTI_LABEL, multiKeys } from '../ui/multi-edit';
 import { startWhip } from '../ui/pickwhip';
 import { promptName } from '../ui/dialogs';
 import { GraphView } from './graph';
+import { keyframeMenu } from './keymenu';
 import { PeakCache } from '../engine/peaks';
 import { applyTextPreset } from './effects-presets';
 
@@ -20,7 +21,6 @@ const BLENDS = ['Normal', 'Dissolve', 'Dancing Dissolve', 'Darken', 'Multiply', 
 const MATTES: Array<[string, string]> = [['', 'No Track Matte'], ['alpha', 'Alpha Matte'], ['alphaInverted', 'Alpha Inverted Matte'], ['luma', 'Luma Matte'], ['lumaInverted', 'Luma Inverted Matte']];
 const TYPE_ICON: Record<string, string> = { Text: 'iText', Shape: 'iShape', Solid: 'iSolid', Null: 'iNull', Camera: 'iCamera', Light: 'iLight', Composition: 'iComp', Footage: 'iFootage', Model: 'iModel', Primitive: 'iModel' };
 const SURFACE_PROPS: Array<[string, string]> = [['color', 'Color'], ['ambient', 'Ambient'], ['diffuse', 'Diffuse'], ['specularIntensity', 'Specular Intensity'], ['specularShininess', 'Specular Shininess'], ['metal', 'Metal'], ['reflectionIntensity', 'Reflection Intensity'], ['reflectionSharpness', 'Reflection Sharpness'], ['reflectionRolloff', 'Reflection Rolloff'], ['transparency', 'Transparency'], ['transparencyRolloff', 'Transparency Rolloff'], ['indexOfRefraction', 'Index of Refraction']];
-const EASING_PRESETS: Array<[string, string]> = [['sine', 'Sine'], ['quad', 'Quad'], ['cubic', 'Cubic'], ['quart', 'Quart'], ['quint', 'Quint'], ['expo', 'Expo'], ['circ', 'Circ'], ['back', 'Back'], ['elastic', 'Elastic'], ['bounce', 'Bounce']];
 const LABELS = ['None', 'Red', 'Yellow', 'Aqua', 'Pink', 'Lavender', 'Peach', 'Sea Foam', 'Blue', 'Green', 'Purple', 'Orange', 'Brown', 'Fuchsia', 'Cyan', 'Sandstone', 'Dark Green'];
 
 const SWITCH_TIP: Record<string, string> = {
@@ -1403,45 +1403,7 @@ export class TimelinePanel implements Panel {
       const ensure = async (): Promise<void> => {
         if (!key[1]) await this.ctx.run('keys.select', { keys: [{ layer: row.layer.id, prop: row.node.uid, time: key[4] }] });
       };
-      const k = (label: string, cmd: string, params: Record<string, unknown> = {}): PopupEntry => ({ label, run: () => void ensure().then(() => this.ctx.invoke(cmd, Object.keys(params).length ? params : null)) });
-      contextMenu(e.clientX, e.clientY, [
-        k('Linear', 'keys.interpolation', { interpolation: 'linear' }),
-        k('Bezier', 'keys.interpolation', { interpolation: 'bezier' }),
-        k('Auto Bezier', 'keys.interpolation', { interpolation: 'autoBezier' }),
-        { label: 'More Interpolation', children: [
-          k('Continuous Bezier', 'keys.interpolation', { interpolation: 'continuousBezier' }),
-          k('Catmull-Rom', 'keys.interpolation', { interpolation: 'catmullRom' }),
-          k('Cubic Spline', 'keys.interpolation', { interpolation: 'cubic' }),
-          k('Horizontal', 'keys.interpolation', { interpolation: 'horizontal' }),
-          k('Broken Tangents', 'keys.interpolation', { interpolation: 'broken' }),
-        ] },
-        { label: 'Easing Presets', children: [
-          ...EASING_PRESETS.map(([id, name]): PopupEntry => ({ label: name, children: [
-            k('In', 'keys.easingPreset', { preset: id, direction: 'in' }),
-            k('Out', 'keys.easingPreset', { preset: id, direction: 'out' }),
-            k('In and Out', 'keys.easingPreset', { preset: id, direction: 'inOut' }),
-          ] })),
-          '-',
-          k('No Preset', 'keys.easingPreset', { preset: 'none' }),
-        ] },
-        k('Toggle Hold Keyframe', 'keys.toggleHold'),
-        '-',
-        k('Easy Ease', 'keys.easyEase'),
-        k('Easy Ease In', 'keys.easyEaseIn'),
-        k('Easy Ease Out', 'keys.easyEaseOut'),
-        '-',
-        k('Keyframe Interpolation...', 'keys.interpolation'),
-        k('Keyframe Velocity...', 'keys.velocity'),
-        k('Rove Across Time', 'keys.interpolation', { roving: true }),
-        '-',
-        k('Copy', 'keys.copy'),
-        k('Select Equal Keyframes', 'keys.selectEqual'),
-        k('Select Previous Keyframes', 'keys.selectPrevious'),
-        k('Select Following Keyframes', 'keys.selectFollowing'),
-        k('Time-Reverse Keyframes', 'keys.timeReverse'),
-        '-',
-        k('Delete', 'keys.delete'),
-      ]);
+      contextMenu(e.clientX, e.clientY, keyframeMenu(this.ctx, ensure));
       return;
     }
     if (row?.kind === 'layer') {
