@@ -460,7 +460,7 @@ layer.newText {text, font, size, fill, justify, position}; edit with layer.setTe
 
 ### shapes
 
-layer.newShape {kind: rect|rounded|ellipse|polygon|star, size, position, fill, stroke, strokeWidth}. Free paths: shape.newPath {vertices, inTangents, outTangents, closed, fill, stroke}. Add items and operators with layer.addShapeItem {layer, kind: group|rect|ellipse|star|polygon|fill|stroke|gfill|trim|repeater|round|offset|pucker|twist|zigzag|wiggle|merge, group?} (returns {uid, path}). Trim Paths end keyed 0 to 100 is a write-on.
+layer.newShape {kind: rect|rounded|ellipse|polygon|star, size, position, fill, stroke, strokeWidth}. Free paths: shape.newPath {vertices, inTangents, outTangents, closed, fill, stroke}. Add items and operators with layer.addShapeItem {layer, kind: group|rect|ellipse|star|polygon|fill|stroke|gfill|trim|repeater|round|offset|pucker|twist|zigzag|wiggle|merge, group?} (returns {uid, path}). Trim Paths end keyed 0 to 100 is a write-on. Variable width: shape.stroke.taper {layer, prop: stroke uid, startLength, endLength, startWidth, endWidth, widthProfile: "0:20, 50:100, 100:20" (position:width in %), widthOffset (% of the path; key it to make the pattern travel), profileStart, profileEnd, profileRepeat: clamp|repeat|mirror}; shape.stroke.wave {layer, prop, amount, wavelength|cycles, phase}.
 
 ### effects
 

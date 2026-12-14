@@ -1007,8 +1007,32 @@ pub fn shape_kind_alias(kind: &str) -> &str {
     }
 }
 
+pub const PROFILE_REPEAT: [&str; 3] = ["Clamp", "Repeat", "Mirror"];
+
+fn width_profile_extras(ids: &mut Ids) -> Vec<Prop> {
+    vec![
+        ids.prop("widthOffset", "Width Offset", Value::Num(0.0), Ui::slider(-100_000.0, 100_000.0, -100.0, 100.0, 1)),
+        ids.prop("profileStart", "Profile Start", Value::Num(0.0), Ui::slider(0.0, 100.0, 0.0, 100.0, 1)),
+        ids.prop("profileEnd", "Profile End", Value::Num(100.0), Ui::slider(0.0, 100.0, 0.0, 100.0, 1)),
+        ids.prop("profileRepeat", "Profile Repeat", Value::Enum(0), Ui::popup(&PROFILE_REPEAT)),
+    ]
+}
+
+pub fn upgrade_width_profile(g: &mut Group, ids: &mut Ids) {
+    for sub in g.groups_mut() {
+        if sub.id == "taper" {
+            if sub.get("widthOffset").is_none() {
+                let extras = width_profile_extras(ids);
+                add_missing(sub, "widthProfile", extras);
+            }
+        } else {
+            upgrade_width_profile(sub, ids);
+        }
+    }
+}
+
 pub fn stroke_taper(ids: &mut Ids) -> Group {
-    let c = vec![
+    let mut c = vec![
         p(ids.prop("units", "Length Units", Value::Enum(0), Ui::popup(&["Pixels", "Percent"]))),
         p(ids.prop("startLength", "Start Length", Value::Num(0.0), Ui::slider(0.0, 100_000.0, 0.0, 500.0, 1))),
         p(ids.prop("endLength", "End Length", Value::Num(0.0), Ui::slider(0.0, 100_000.0, 0.0, 500.0, 1))),
@@ -1018,6 +1042,7 @@ pub fn stroke_taper(ids: &mut Ids) -> Group {
         p(ids.prop("endEase", "End Ease", Value::Num(0.0), Ui::slider(0.0, 100.0, 0.0, 100.0, 1))),
         p(ids.prop("widthProfile", "Width Profile", Value::Str(String::new()), Ui::Text)),
     ];
+    c.extend(width_profile_extras(ids).into_iter().map(p));
     ids.group("taper", "Taper", GroupKind::Plain, c)
 }
 

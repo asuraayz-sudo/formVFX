@@ -348,6 +348,39 @@ pub struct Taper {
     pub start_ease: f64,
     pub end_ease: f64,
     pub profile: Vec<(f64, f64)>,
+    pub offset: f64,
+    pub profile_start: f64,
+    pub profile_end: f64,
+    pub repeat: u32,
+}
+
+impl Taper {
+    pub fn plain() -> Self {
+        Taper { percent: false, start_len: 0.0, end_len: 0.0, start_w: 100.0, end_w: 100.0, start_ease: 0.0, end_ease: 0.0, profile: vec![], offset: 0.0, profile_start: 0.0, profile_end: 100.0, repeat: 0 }
+    }
+
+    pub fn width_at(&self, t: f64) -> f64 {
+        if self.profile.is_empty() {
+            return 1.0;
+        }
+        profile_at(&self.profile, profile_pos(t, self.offset, self.profile_start, self.profile_end, self.repeat))
+    }
+}
+
+pub fn profile_pos(t: f64, offset: f64, start: f64, end: f64, repeat: u32) -> f64 {
+    let span = (end - start) / 100.0;
+    if span.abs() < 1e-6 {
+        return if t * 100.0 < start { 0.0 } else { 1.0 };
+    }
+    let u = (t - offset / 100.0 - start / 100.0) / span;
+    match repeat {
+        1 => u.rem_euclid(1.0),
+        2 => {
+            let m = u.rem_euclid(2.0);
+            if m > 1.0 { 2.0 - m } else { m }
+        }
+        _ => u.clamp(0.0, 1.0),
+    }
 }
 
 pub fn parse_profile(s: &str) -> Vec<(f64, f64)> {
@@ -449,13 +482,27 @@ fn ease_ramp(t: f64, ease: f64) -> f64 {
 }
 
 pub fn tapered(path: &BezPath, width: f64, cap: u32, taper: &Taper, wave: &WaveSpec) -> Vec<BezPath> {
-    let pts = {
+    let coarse = {
         let mut v = path.flatten(0.2);
-        if path.closed && v.len() > 1 && v.first() == v.last() {
-            v.pop();
+        if path.closed && v.len() > 1 {
+            if v.first() == v.last() {
+                v.pop();
+            }
+            v.push(v[0]);
         }
         v
     };
+    let mut pts: Vec<[f64; 2]> = coarse.first().copied().into_iter().collect();
+    for w in coarse.windows(2) {
+        let n = ((w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]) / 3.0).ceil().max(1.0) as usize;
+        for k in 1..=n {
+            let u = k as f64 / n as f64;
+            pts.push([w[0][0] + (w[1][0] - w[0][0]) * u, w[0][1] + (w[1][1] - w[0][1]) * u]);
+        }
+    }
+    if path.closed && pts.len() > 2 {
+        pts.pop();
+    }
     if pts.len() < 2 {
         return vec![];
     }
@@ -471,7 +518,7 @@ pub fn tapered(path: &BezPath, width: f64, cap: u32, taper: &Taper, wave: &WaveS
     let (sl, el) = if taper.percent { (taper.start_len / 100.0 * total, taper.end_len / 100.0 * total) } else { (taper.start_len, taper.end_len) };
     let wl = if wave.cycles_units { total / wave.cycles.max(0.01) } else { wave.wavelength.max(0.1) };
     let half = |s: f64| -> f64 {
-        let mut f = profile_at(&taper.profile, s / total);
+        let mut f = taper.width_at(s / total);
         if sl > 1e-9 && s < sl {
             let u = ease_ramp(s / sl, taper.start_ease);
             f *= taper.start_w / 100.0 + (1.0 - taper.start_w / 100.0) * u;
