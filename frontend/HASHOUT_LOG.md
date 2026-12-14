@@ -661,6 +661,15 @@ Living context for the interface. Code carries almost no comments; the reasoning
 - `recipe.thumbnail`, `proc.valueKinds` and `proc.binding` were added to the backend's read set, so the thumbnails also load in a window that does not hold the window key (they were refused with "Only the formvfx window can do this" before).
 - Verified in a headless browser against a headless engine: the ten-node recipe's graph with four shader ports and the bound markers, the Procedural section with Rings and Tint Amount, and the Recipes list with 22 thumbnails. The flowchart double-click was not exercised in the browser. Not verified under CPU and network throttling.
 
+## Snapping for scale handles (0.78.1)
+
+- Kind: fix (#51, "Snapping doesn't work on Media layers"). Logged: v0.78.1 · 2026-12-13. Refers to `src/panels/viewer.ts` (`scaleSnapSetup`, the `scale` drag's `handle`, `snap` and `hit`, the `scale` case in the drag move, `drawDrag`, `up`).
+- **Cause.** Only the move and mask-vertex drags called `snapMove`; the scale drag computed the factor straight from the pointer, so resizing footage could never land on the comp edges. Moves did snap for footage; the report's video shows resizing.
+- **Fix.** `scaleSnapSetup` returns the dragged handle as the only snapping point and the usual `snapTargets` (comp edges and centre, other visible layers' bounds, guides), excluding the layer itself. A side handle snaps only along the axis it moves on in comp space (found from the handle and its opposite), so a layer rotated 90 degrees works too. It returns null for 3D layers and for quads whose edges are not horizontal and vertical, where snapping a comp axis would not land the edge. `up` redraws after a snapped scale, as after a move, so the guide line clears on release.
+- **Handle, not pointer.** The factor is now taken from the handle's position plus the (snapped) pointer delta, not from the pointer itself. The pointer grabs within 7 px of the handle, so the old pointer ratio made a snapped resize land on 150.01% instead of 150%.
+- **Proportional.** With Shift on a corner, a snapped comp X sets the factor from the local axis that X maps to (`swapped` when the layer is turned 90 degrees), otherwise a snapped Y; the other axis's guide is hidden because it no longer lands.
+- Verified in a headless browser on a 1280 x 720 clip in a 1920 x 1080 comp: corner to the comp corner 150, 150; with Ctrl 148.16, 146.74 (no snap); Shift corner 150, 150; right side 150, 100; a move snapped the left edge to x 0; rotated 90 degrees, the right side to the comp edge gave 100, 266.67. Guide lines drawn, no page errors. Not verified under CPU and network throttling.
+
 ## Multi-Edit in the viewer and for keyframes (0.78.0)
 
 - Kind: feature. Logged: v0.78.0 · 2026-12-13. Refers to `src/panels/viewer.ts` (`multiOn`, `armMulti`, `sendMulti`, `setTransform`, the move, scale, rotate and axis drags, `up`) and `src/panels/timeline.ts` (the `keys` drag's `layer`, `multi` and `stop`, `offsetKeys`). The engine side is `native/fvx-core/HASHOUT_LOG.md` "Multi-Edit for the viewer and keyframes (0.78.0)".
