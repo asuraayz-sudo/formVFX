@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.80.0
+
+Issue #53.
+
+### Added
+
+- **Gradient Editor.** Edit Gradient... on a gradient's Colors row opens an editor with the gradient bar and its stops: click to add a stop, drag to move it or off the bar to remove it, set its Color, Opacity and Location, Reverse the stops, and preview live in the picture.
+- **Gradient Offset, Repetitions, Wrap Mode (Constant, Repeat, Mirror), Invert, Bands and Band Interpolation (Linear, Nearest)** on Gradient Fills and Gradient Strokes, for all four gradient stroke types.
+- **Taper Offset** slides a stroke's tapers along the path.
+- **Dash 2, Gap 2, Dash 3 and Gap 3** on Gradient Strokes, as on Strokes.
+- **Pick whips** in the Timeline: from a layer's Parent column onto another layer to parent it, and from any property row onto another property to link them with an expression.
+
+### Fixed
+
+- The taper and width profile were ignored by Gradient Strokes set to Along Stroke or Across Stroke.
+- Dashes were ignored by Gradient Strokes, and by any stroke with a taper, width profile or wave.
+- Trim Paths, Round Corners and the other shape operators placed below a tapered, waved or gradient stroke cut up its outline instead of its path. Such strokes are now built from the path after every operator has run.
+- The Timeline's layer switches that are off (Shy, Collapse, Frame Blending, Motion Blur, Adjustment, 3D and the others) were drawn so faint they looked missing.
+- Projects saved by earlier versions get the new settings when they are opened.
+
 ## 0.79.0
 
 ### Added
