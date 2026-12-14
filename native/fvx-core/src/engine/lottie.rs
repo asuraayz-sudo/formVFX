@@ -662,6 +662,7 @@ impl<'a> Ex<'a> {
                                 match op.kind {
                                     crate::render::vector::OpKind::Fill { .. } => it.push(json!({"ty": "fl", "c": {"a": 0, "k": [c[0], c[1], c[2], 1]}, "o": {"a": 0, "k": op.opacity * 100.0 * c[3]}, "r": 1})),
                                     crate::render::vector::OpKind::Stroke { width, .. } => it.push(json!({"ty": "st", "c": {"a": 0, "k": [c[0], c[1], c[2], 1]}, "o": {"a": 0, "k": op.opacity * 100.0 * c[3]}, "w": {"a": 0, "k": width}, "lc": 2, "lj": 2})),
+                                    crate::render::vector::OpKind::Shaped(_) => {}
                                 }
                             }
                             it.push(json!({"ty": "tr", "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]}, "r": {"a": 0, "k": 0}, "o": {"a": 0, "k": 100}}));

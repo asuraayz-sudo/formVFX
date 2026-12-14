@@ -7,6 +7,7 @@ use i_overlay::mesh::float::style::{LineJoin, OutlineStyle};
 use crate::expr::noise;
 use crate::geom::Mat3;
 use crate::model::path::BezPath;
+use crate::model::value::{GradStop, Gradient};
 
 type Contour = Vec<[f64; 2]>;
 
@@ -339,6 +340,7 @@ pub fn wiggle_matrix(w: &WiggleXf, t: f64, instance: usize) -> Mat3 {
     Mat3::translate(px, py) * Mat3::translate(w.anchor[0], w.anchor[1]) * Mat3::rotate_deg(r) * Mat3::scale(sx, sy) * Mat3::translate(-w.anchor[0], -w.anchor[1])
 }
 
+#[derive(Clone, Debug)]
 pub struct Taper {
     pub percent: bool,
     pub start_len: f64,
@@ -347,6 +349,7 @@ pub struct Taper {
     pub end_w: f64,
     pub start_ease: f64,
     pub end_ease: f64,
+    pub taper_offset: f64,
     pub profile: Vec<(f64, f64)>,
     pub offset: f64,
     pub profile_start: f64,
@@ -356,7 +359,11 @@ pub struct Taper {
 
 impl Taper {
     pub fn plain() -> Self {
-        Taper { percent: false, start_len: 0.0, end_len: 0.0, start_w: 100.0, end_w: 100.0, start_ease: 0.0, end_ease: 0.0, profile: vec![], offset: 0.0, profile_start: 0.0, profile_end: 100.0, repeat: 0 }
+        Taper { percent: false, start_len: 0.0, end_len: 0.0, start_w: 100.0, end_w: 100.0, start_ease: 0.0, end_ease: 0.0, taper_offset: 0.0, profile: vec![], offset: 0.0, profile_start: 0.0, profile_end: 100.0, repeat: 0 }
+    }
+
+    pub fn active(&self) -> bool {
+        (self.start_len > 0.0 && self.start_w < 100.0) || (self.end_len > 0.0 && self.end_w < 100.0) || !self.profile.is_empty()
     }
 
     pub fn width_at(&self, t: f64) -> f64 {
@@ -417,56 +424,7 @@ pub fn profile_at(p: &[(f64, f64)], t: f64) -> f64 {
     }
 }
 
-pub fn ribbon(path: &BezPath, half_at: &dyn Fn(f64) -> f64, bands: usize) -> Vec<(f64, f64, BezPath)> {
-    let mut coarse = path.flatten(0.25);
-    if path.closed && coarse.len() > 1 {
-        if coarse.first() == coarse.last() {
-            coarse.pop();
-        }
-        coarse.push(coarse[0]);
-    }
-    let mut pts: Vec<[f64; 2]> = coarse.first().copied().into_iter().collect();
-    for w in coarse.windows(2) {
-        let n = ((w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]) / 3.0).ceil().max(1.0) as usize;
-        for k in 1..=n {
-            let u = k as f64 / n as f64;
-            pts.push([w[0][0] + (w[1][0] - w[0][0]) * u, w[0][1] + (w[1][1] - w[0][1]) * u]);
-        }
-    }
-    if pts.len() < 2 {
-        return vec![];
-    }
-    let mut cum = vec![0.0];
-    for i in 1..pts.len() {
-        cum.push(cum[i - 1] + (pts[i][0] - pts[i - 1][0]).hypot(pts[i][1] - pts[i - 1][1]));
-    }
-    let total = cum[cum.len() - 1];
-    if total <= 1e-9 {
-        return vec![];
-    }
-    let nrm = normals(&pts, false);
-    let bands = bands.max(1);
-    let mut out = Vec::with_capacity((pts.len() - 1) * bands);
-    for i in 0..pts.len() - 1 {
-        let (h0, h1) = (half_at(cum[i] / total), half_at(cum[i + 1] / total));
-        let t = (cum[i] + cum[i + 1]) / 2.0 / total;
-        let seg = [pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]];
-        let sl = seg[0].hypot(seg[1]).max(1e-9);
-        let grow = [seg[0] / sl * 0.6, seg[1] / sl * 0.6];
-        let (p0, p1) = ([pts[i][0] - grow[0], pts[i][1] - grow[1]], [pts[i + 1][0] + grow[0], pts[i + 1][1] + grow[1]]);
-        for k in 0..bands {
-            let pad = |h: f64| if bands > 1 { 0.6 / h.max(1e-9) } else { 0.0 };
-            let edge = |k: usize| -1.0 + 2.0 * k as f64 / bands as f64;
-            let q = |p: [f64; 2], n: [f64; 2], h: f64, s: f64| [p[0] + n[0] * h * s, p[1] + n[1] * h * s];
-            let (a0, b0) = ((edge(k) - if k > 0 { pad(h0) } else { 0.0 }), (edge(k + 1) + if k + 1 < bands { pad(h0) } else { 0.0 }));
-            let (a1, b1) = ((edge(k) - if k > 0 { pad(h1) } else { 0.0 }), (edge(k + 1) + if k + 1 < bands { pad(h1) } else { 0.0 }));
-            let quad = [q(p0, nrm[i], h0, a0), q(p1, nrm[i + 1], h1, a1), q(p1, nrm[i + 1], h1, b1), q(p0, nrm[i], h0, b0)];
-            out.push((t, (k as f64 + 0.5) / bands as f64, BezPath::polygon(&quad, true)));
-        }
-    }
-    out
-}
-
+#[derive(Clone, Debug)]
 pub struct WaveSpec {
     pub amount: f64,
     pub cycles_units: bool,
@@ -481,80 +439,294 @@ fn ease_ramp(t: f64, ease: f64) -> f64 {
     t + (s - t) * (ease / 100.0).clamp(0.0, 1.0)
 }
 
-pub fn tapered(path: &BezPath, width: f64, cap: u32, taper: &Taper, wave: &WaveSpec) -> Vec<BezPath> {
-    let coarse = {
-        let mut v = path.flatten(0.2);
-        if path.closed && v.len() > 1 {
-            if v.first() == v.last() {
-                v.pop();
+#[derive(Clone, Debug)]
+pub struct GradMap {
+    pub offset: f64,
+    pub reps: f64,
+    pub wrap: u32,
+    pub invert: bool,
+    pub bands: u32,
+    pub nearest: bool,
+}
+
+impl GradMap {
+    pub fn plain() -> Self {
+        GradMap { offset: 0.0, reps: 1.0, wrap: 0, invert: false, bands: 256, nearest: false }
+    }
+
+    pub fn is_plain(&self) -> bool {
+        self.offset == 0.0 && (self.reps - 1.0).abs() < 1e-9 && !self.invert && !self.nearest && self.bands >= 256
+    }
+
+    pub fn position(&self, u: f64) -> f64 {
+        let u = if self.invert { 1.0 - u } else { u };
+        let u = u * self.reps.max(0.0) + self.offset / 100.0;
+        match self.wrap {
+            1 => {
+                let r = u.rem_euclid(1.0);
+                if r == 0.0 && u > 0.0 { 1.0 } else { r }
             }
-            v.push(v[0]);
+            2 => {
+                let m = u.rem_euclid(2.0);
+                if m > 1.0 { 2.0 - m } else { m }
+            }
+            _ => u.clamp(0.0, 1.0),
         }
+    }
+
+    pub fn color(&self, g: &Gradient, u: f64) -> [f64; 4] {
+        let x = self.position(u);
+        if self.bands < 2 {
+            return g.sample(0.5);
+        }
+        let n = self.bands as f64;
+        if self.nearest {
+            return g.sample((x * n).floor().min(n - 1.0) / (n - 1.0));
+        }
+        let f = x * (n - 1.0);
+        let i = f.floor().clamp(0.0, n - 2.0);
+        let (a, b) = (g.sample(i / (n - 1.0)), g.sample((i + 1.0) / (n - 1.0)));
+        let k = f - i;
+        [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k]
+    }
+
+    pub fn bake(&self, g: &Gradient) -> Gradient {
+        if self.is_plain() {
+            return g.clone();
+        }
+        const N: usize = 512;
+        Gradient {
+            stops: (0..N)
+                .map(|i| {
+                    let u = i as f64 / (N - 1) as f64;
+                    GradStop { pos: u, color: self.color(g, u) }
+                })
+                .collect(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct AlongGrad {
+    pub across: bool,
+    pub grad: Gradient,
+    pub map: GradMap,
+}
+
+#[derive(Clone, Debug)]
+pub struct StrokeSpec {
+    pub width: f64,
+    pub cap: u32,
+    pub taper: Taper,
+    pub wave: WaveSpec,
+    pub dashes: Vec<f64>,
+    pub dash_offset: f64,
+    pub along: Option<AlongGrad>,
+}
+
+struct Line {
+    pts: Vec<[f64; 2]>,
+    nrm: Vec<[f64; 2]>,
+    cum: Vec<f64>,
+    total: f64,
+    closed: bool,
+}
+
+impl Line {
+    fn of(path: &BezPath) -> Option<Line> {
+        let mut coarse = path.flatten(0.2);
+        if path.closed && coarse.len() > 1 {
+            if coarse.first() == coarse.last() {
+                coarse.pop();
+            }
+            coarse.push(coarse[0]);
+        }
+        let mut pts: Vec<[f64; 2]> = coarse.first().copied().into_iter().collect();
+        for w in coarse.windows(2) {
+            let n = ((w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]) / 3.0).ceil().max(1.0) as usize;
+            for k in 1..=n {
+                let u = k as f64 / n as f64;
+                pts.push([w[0][0] + (w[1][0] - w[0][0]) * u, w[0][1] + (w[1][1] - w[0][1]) * u]);
+            }
+        }
+        if pts.len() < 2 {
+            return None;
+        }
+        let mut cum = vec![0.0];
+        for i in 1..pts.len() {
+            cum.push(cum[i - 1] + (pts[i][0] - pts[i - 1][0]).hypot(pts[i][1] - pts[i - 1][1]));
+        }
+        let total = cum[cum.len() - 1];
+        if total <= 1e-9 {
+            return None;
+        }
+        let closed = path.closed && pts.len() > 2;
+        let nrm = if closed {
+            let mut n = normals(&pts[..pts.len() - 1], true);
+            n.push(n[0]);
+            n
+        } else {
+            normals(&pts, false)
+        };
+        Some(Line { pts, nrm, cum, total, closed })
+    }
+
+    fn at(&self, s: f64) -> ([f64; 2], [f64; 2]) {
+        let i = match self.cum.binary_search_by(|c| c.total_cmp(&s)) {
+            Ok(i) => return (self.pts[i], self.nrm[i]),
+            Err(i) => i.clamp(1, self.pts.len() - 1),
+        };
+        let (a, b) = (i - 1, i);
+        let u = ((s - self.cum[a]) / (self.cum[b] - self.cum[a]).max(1e-12)).clamp(0.0, 1.0);
+        let p = [self.pts[a][0] + (self.pts[b][0] - self.pts[a][0]) * u, self.pts[a][1] + (self.pts[b][1] - self.pts[a][1]) * u];
+        let n = [self.nrm[a][0] + (self.nrm[b][0] - self.nrm[a][0]) * u, self.nrm[a][1] + (self.nrm[b][1] - self.nrm[a][1]) * u];
+        let l = n[0].hypot(n[1]).max(1e-12);
+        (p, [n[0] / l, n[1] / l])
+    }
+
+    fn span(&self, a: f64, b: f64) -> Vec<([f64; 2], [f64; 2], f64)> {
+        let (p, n) = self.at(a);
+        let mut v = vec![(p, n, a)];
+        for i in 0..self.pts.len() {
+            if self.cum[i] > a + 1e-9 && self.cum[i] < b - 1e-9 {
+                v.push((self.pts[i], self.nrm[i], self.cum[i]));
+            }
+        }
+        let (p, n) = self.at(b);
+        v.push((p, n, b));
         v
-    };
-    let mut pts: Vec<[f64; 2]> = coarse.first().copied().into_iter().collect();
-    for w in coarse.windows(2) {
-        let n = ((w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]) / 3.0).ceil().max(1.0) as usize;
-        for k in 1..=n {
-            let u = k as f64 / n as f64;
-            pts.push([w[0][0] + (w[1][0] - w[0][0]) * u, w[0][1] + (w[1][1] - w[0][1]) * u]);
+    }
+}
+
+fn dash_ranges(total: f64, dashes: &[f64], offset: f64) -> Vec<(f64, f64)> {
+    let period: f64 = dashes.iter().map(|d| d.max(0.0)).sum();
+    if dashes.len() < 2 || period <= 1e-6 {
+        return vec![(0.0, total)];
+    }
+    let mut out = vec![];
+    let mut pos = -offset.rem_euclid(period);
+    let mut k = 0usize;
+    while pos < total && out.len() < 200_000 {
+        let len = dashes[k % dashes.len()].max(0.0);
+        if k.is_multiple_of(2) {
+            let (a, b) = (pos.max(0.0), (pos + len).min(total));
+            if b - a > 1e-6 {
+                out.push((a, b));
+            }
         }
+        pos += len;
+        k += 1;
     }
-    if path.closed && pts.len() > 2 {
-        pts.pop();
+    out
+}
+
+fn half_at(spec: &StrokeSpec, total: f64, closed: bool, d: f64) -> f64 {
+    let t = &spec.taper;
+    let w = &spec.wave;
+    let mut f = t.width_at(d / total);
+    let (sl, el) = if t.percent { (t.start_len / 100.0 * total, t.end_len / 100.0 * total) } else { (t.start_len, t.end_len) };
+    let off = if t.percent { t.taper_offset / 100.0 * total } else { t.taper_offset };
+    let x = if closed { (d - off).rem_euclid(total) } else { d - off };
+    if sl > 1e-9 && x < sl {
+        let u = ease_ramp(x / sl, t.start_ease);
+        f *= t.start_w / 100.0 + (1.0 - t.start_w / 100.0) * u;
     }
-    if pts.len() < 2 {
-        return vec![];
+    if el > 1e-9 && x > total - el {
+        let u = ease_ramp((total - x) / el, t.end_ease);
+        f *= t.end_w / 100.0 + (1.0 - t.end_w / 100.0) * u;
     }
-    let closed = path.closed;
-    let mut cum = vec![0.0];
-    for i in 1..pts.len() {
-        cum.push(cum[i - 1] + (pts[i][0] - pts[i - 1][0]).hypot(pts[i][1] - pts[i - 1][1]));
+    if w.amount > 0.0 {
+        let wl = if w.cycles_units { total / w.cycles.max(0.01) } else { w.wavelength.max(0.1) };
+        let th = std::f64::consts::TAU * d / wl + w.phase.to_radians();
+        f *= 1.0 - w.amount / 100.0 * (0.5 - 0.5 * th.sin());
     }
-    let total = if closed { cum.last().unwrap() + (pts[0][0] - pts[pts.len() - 1][0]).hypot(pts[0][1] - pts[pts.len() - 1][1]) } else { *cum.last().unwrap() };
-    if total <= 1e-9 {
-        return vec![];
-    }
-    let (sl, el) = if taper.percent { (taper.start_len / 100.0 * total, taper.end_len / 100.0 * total) } else { (taper.start_len, taper.end_len) };
-    let wl = if wave.cycles_units { total / wave.cycles.max(0.01) } else { wave.wavelength.max(0.1) };
-    let half = |s: f64| -> f64 {
-        let mut f = taper.width_at(s / total);
-        if sl > 1e-9 && s < sl {
-            let u = ease_ramp(s / sl, taper.start_ease);
-            f *= taper.start_w / 100.0 + (1.0 - taper.start_w / 100.0) * u;
-        }
-        if el > 1e-9 && s > total - el {
-            let u = ease_ramp((total - s) / el, taper.end_ease);
-            f *= taper.end_w / 100.0 + (1.0 - taper.end_w / 100.0) * u;
-        }
-        if wave.amount > 0.0 {
-            let th = std::f64::consts::TAU * s / wl + wave.phase.to_radians();
-            f *= 1.0 - wave.amount / 100.0 * (0.5 - 0.5 * th.sin());
-        }
-        (width * f / 2.0).max(0.0)
-    };
-    let nrm = normals(&pts, closed);
-    let left: Vec<[f64; 2]> = pts.iter().zip(&nrm).zip(&cum).map(|((p, n), s)| [p[0] + n[0] * half(*s), p[1] + n[1] * half(*s)]).collect();
-    let right: Vec<[f64; 2]> = pts.iter().zip(&nrm).zip(&cum).map(|((p, n), s)| [p[0] - n[0] * half(*s), p[1] - n[1] * half(*s)]).collect();
-    if closed {
+    (spec.width * f / 2.0).max(0.0)
+}
+
+fn outline(spec: &StrokeSpec, line: &Line, a: f64, b: f64, whole_loop: bool) -> Vec<BezPath> {
+    let samples: Vec<([f64; 2], [f64; 2], f64)> = if whole_loop { line.pts.iter().zip(&line.nrm).zip(&line.cum).map(|((p, n), s)| (*p, *n, *s)).collect() } else { line.span(a, b) };
+    let half = |s: f64| half_at(spec, line.total, line.closed, s);
+    let left: Vec<[f64; 2]> = samples.iter().map(|(p, n, s)| [p[0] + n[0] * half(*s), p[1] + n[1] * half(*s)]).collect();
+    let right: Vec<[f64; 2]> = samples.iter().map(|(p, n, s)| [p[0] - n[0] * half(*s), p[1] - n[1] * half(*s)]).collect();
+    if whole_loop {
+        let mut l = left;
+        l.pop();
         let mut r = right;
+        r.pop();
         r.reverse();
-        return vec![BezPath::polygon(&left, true), BezPath::polygon(&r, true)];
+        return vec![BezPath::polygon(&l, true), BezPath::polygon(&r, true)];
     }
-    let mut poly = left.clone();
-    let cap_pts = |c: [f64; 2], from: [f64; 2], hw: f64, out: &mut Vec<[f64; 2]>| {
-        if cap != 1 || hw <= 1e-9 {
+    let cap = spec.cap;
+    let cap_pts = |c: [f64; 2], n: [f64; 2], outward: f64, from: [f64; 2], hw: f64, out: &mut Vec<[f64; 2]>| {
+        if hw <= 1e-9 {
             return;
         }
-        let a0 = (from[1] - c[1]).atan2(from[0] - c[0]);
-        for k in 1..12 {
-            let a = a0 - std::f64::consts::PI * k as f64 / 12.0;
-            out.push([c[0] + a.cos() * hw, c[1] + a.sin() * hw]);
+        match cap {
+            1 => {
+                let a0 = (from[1] - c[1]).atan2(from[0] - c[0]);
+                for k in 1..12 {
+                    let a = a0 - std::f64::consts::PI * k as f64 / 12.0;
+                    out.push([c[0] + a.cos() * hw, c[1] + a.sin() * hw]);
+                }
+            }
+            2 => {
+                let d = [-n[1] * outward * hw, n[0] * outward * hw];
+                let s = if outward > 0.0 { 1.0 } else { -1.0 };
+                out.push([c[0] + n[0] * hw * s + d[0], c[1] + n[1] * hw * s + d[1]]);
+                out.push([c[0] - n[0] * hw * s + d[0], c[1] - n[1] * hw * s + d[1]]);
+            }
+            _ => {}
         }
     };
-    let last = pts.len() - 1;
-    cap_pts(pts[last], left[last], half(total), &mut poly);
+    let last = samples.len() - 1;
+    let mut poly = left.clone();
+    cap_pts(samples[last].0, samples[last].1, 1.0, left[last], half(samples[last].2), &mut poly);
     poly.extend(right.iter().rev());
-    cap_pts(pts[0], right[0], half(0.0), &mut poly);
+    cap_pts(samples[0].0, samples[0].1, -1.0, right[0], half(samples[0].2), &mut poly);
     vec![BezPath::polygon(&poly, true)]
+}
+
+fn ribbon(spec: &StrokeSpec, g: &AlongGrad, line: &Line, a: f64, b: f64, out: &mut Vec<(Option<[f32; 4]>, BezPath)>) {
+    let samples = line.span(a, b);
+    let half = |s: f64| half_at(spec, line.total, line.closed, s);
+    let bands = if g.across { 48 } else { 1 };
+    let col = |u: f64| {
+        let c = g.map.color(&g.grad, u);
+        Some([c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32])
+    };
+    for w in samples.windows(2) {
+        let ((p0, n0, s0), (p1, n1, s1)) = (w[0], w[1]);
+        let (h0, h1) = (half(s0), half(s1));
+        let t = (s0 + s1) / 2.0 / line.total;
+        let seg = [p1[0] - p0[0], p1[1] - p0[1]];
+        let sl = seg[0].hypot(seg[1]).max(1e-9);
+        let grow = |first: bool, last: bool| ([if first { 0.0 } else { seg[0] / sl * 0.6 }, if first { 0.0 } else { seg[1] / sl * 0.6 }], [if last { 0.0 } else { seg[0] / sl * 0.6 }, if last { 0.0 } else { seg[1] / sl * 0.6 }]);
+        let (g0, g1) = grow((s0 - a).abs() < 1e-9, (s1 - b).abs() < 1e-9);
+        let (q0, q1) = ([p0[0] - g0[0], p0[1] - g0[1]], [p1[0] + g1[0], p1[1] + g1[1]]);
+        for k in 0..bands {
+            let pad = |h: f64| if bands > 1 { 0.6 / h.max(1e-9) } else { 0.0 };
+            let edge = |k: usize| -1.0 + 2.0 * k as f64 / bands as f64;
+            let q = |p: [f64; 2], n: [f64; 2], h: f64, s: f64| [p[0] + n[0] * h * s, p[1] + n[1] * h * s];
+            let lo = |h: f64| edge(k) - if k > 0 { pad(h) } else { 0.0 };
+            let hi = |h: f64| edge(k + 1) + if k + 1 < bands { pad(h) } else { 0.0 };
+            let quad = [q(q0, n0, h0, lo(h0)), q(q1, n1, h1, lo(h1)), q(q1, n1, h1, hi(h1)), q(q0, n0, h0, hi(h0))];
+            let u = if g.across { (k as f64 + 0.5) / bands as f64 } else { t };
+            out.push((col(u), BezPath::polygon(&quad, true)));
+        }
+    }
+}
+
+/// The filled outline of one stroked centre line: the taper, width profile, offsets, wave and dashes, all measured along the whole path. A plain stroke's pieces carry no colour (they take the stroke's paint); a gradient along or across the stroke gives each piece its colour.
+pub fn shaped(path: &BezPath, spec: &StrokeSpec) -> Vec<(Option<[f32; 4]>, BezPath)> {
+    let Some(line) = Line::of(path) else { return vec![] };
+    let ranges = dash_ranges(line.total, &spec.dashes, spec.dash_offset);
+    let whole = ranges.len() == 1 && ranges[0].0 <= 1e-9 && ranges[0].1 >= line.total - 1e-9;
+    let mut out = vec![];
+    for (a, b) in ranges {
+        match &spec.along {
+            Some(g) => ribbon(spec, g, &line, a, b, &mut out),
+            None => out.extend(outline(spec, &line, a, b, whole && line.closed).into_iter().map(|p| (None, p))),
+        }
+    }
+    out
 }

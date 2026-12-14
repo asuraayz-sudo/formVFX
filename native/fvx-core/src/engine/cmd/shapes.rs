@@ -432,7 +432,7 @@ pub fn stroke_taper(e: &mut Engine, p: &Json) -> Res {
         if let Some(u) = ps(p, "units") {
             set(g, "units", Value::Enum((u == "percent") as u32));
         }
-        for (k, id) in [("startLength", "startLength"), ("endLength", "endLength"), ("startWidth", "startWidth"), ("endWidth", "endWidth"), ("startEase", "startEase"), ("endEase", "endEase"), ("widthOffset", "widthOffset"), ("profileStart", "profileStart"), ("profileEnd", "profileEnd")] {
+        for (k, id) in [("startLength", "startLength"), ("endLength", "endLength"), ("startWidth", "startWidth"), ("endWidth", "endWidth"), ("startEase", "startEase"), ("endEase", "endEase"), ("taperOffset", "taperOffset"), ("widthOffset", "widthOffset"), ("profileStart", "profileStart"), ("profileEnd", "profileEnd")] {
             num(g, p, k, id);
         }
         if let Some(s) = ps(p, "widthProfile") {
