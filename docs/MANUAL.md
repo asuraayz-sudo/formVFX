@@ -23,6 +23,7 @@ formvfx is a motion graphics and visual effects compositor: a project of footage
 
 - Composition > New Composition sets size, frame rate, duration and background. Composition Settings changes them later; Duplicate Composition, Trim Comp to Work Area and the crop commands work on the active composition.
 - Layer > New adds Text, Solid, Light, Camera, Null Object, Shape Layer, Adjustment Layer, Selection-Aware-Fill Layer and 3D Primitive (cube, sphere, plane, torus, cone, cylinder). Drag footage from the Project panel into the Timeline or viewer, or use File > Add Footage to Comp.
+- With Snapping on (the checkbox at the right of the toolbar), moving a layer or dragging its scale handles in the viewer snaps its edges and centre to the composition's edges and centre, to other layers' edges and centres, and to guides, with a line in the accent colour where it snaps. This works the same for footage, solids, text and shapes. Hold Ctrl (Cmd on macOS) while dragging to turn snapping the other way for that drag. Scale handles snap when the layer is 2D and not rotated at an angle (0, 90, 180 or 270 degrees).
 - Each layer has switches (video, audio, solo, lock, shy, collapse, quality, effects, frame blending, motion blur, adjustment, 3D), a blend mode (39 modes), a parent and a track matte. Layer > Pre-compose moves layers into a precomp.
 - Layer > Time: time stretch, time remapping, freeze frames and time reversal. Layer > Frame Blending includes Pixel Motion.
 - Layer > Layer Styles: the nine styles with Blending Options and Global Light.

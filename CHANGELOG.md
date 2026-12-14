@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.78.1
+
+### Fixed
+
+- Snapping did not work when resizing a layer in the viewer, which made it impossible to fit footage exactly to the composition (#51). Dragging a corner or side handle now snaps the handle to the composition's edges and centre, other layers' edges and centres, and guides, with the snap guide line, and Shift-proportional corner drags snap too. Ctrl (Cmd) turns it the other way, as for moves. The handle now follows the pointer from where you grabbed it, so a resize lands on exact values.
+
 ## 0.78.0
 
 ### Added
