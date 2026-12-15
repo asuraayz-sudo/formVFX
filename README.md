@@ -48,7 +48,7 @@
     <td width="25%" valign="top"><h3>Its own engine</h3>A compositing engine written in Rust, rendering on the GPU through wgpu or on the CPU, whichever is faster for the comp.</td>
     <td width="25%" valign="top"><h3>Plug-ins that load</h3>Loads OpenFX plug-ins and sandboxed WebAssembly effect plug-ins, with their on-screen handles in the viewer.</td>
     <td width="25%" valign="top"><h3>Templates open</h3>Opens <code>.mogrt</code> templates and <code>.aep</code> projects, and keeps its own <code>.fvxproj</code> projects.</td>
-    <td width="25%" valign="top"><h3>Agent-ready</h3>The same commands from the interface, the command line and an MCP server, so Claude Code, Codex, Cursor, Antigravity and Grok can drive every tool.</td>
+    <td width="25%" valign="top"><h3>Agent-ready</h3>The same commands from the interface, the command line and an MCP server, so Claude Code, Codex, Cursor, Antigravity, Grok Build and OpenCode can drive every tool.</td>
   </tr>
 </table>
 
@@ -85,16 +85,28 @@
 
 ## Built for agents
 
-Claude Code starts inside the app already connected, Codex, Cursor, Antigravity and Grok start beside it in the terminal dock, and a program that is not on your computer has an Install button that runs its maker's installer. The command line and MCP server reach the same commands as the interface. Outside agents and the command line ask once in the app window before they change anything.
+Claude Code starts inside the app already connected, Codex, Cursor, Antigravity, Grok Build, OpenCode and Ollama start beside it in the terminal dock, and a program that is not on your computer has an Install button that runs its maker's installer. The command line and MCP server reach the same commands as the interface. Outside agents and the command line ask once in the app window before they change anything.
 
 ```sh
 ./formvfx state                 # the open project, active comp, selection and time
 ./formvfx exec comp.list        # list the compositions
 ./formvfx render --wait         # render the Render Queue and poll until it is done
-./formvfx mcp                   # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity and Grok
+./formvfx mcp                   # MCP server on stdio for Claude Code, Codex, Cursor, Antigravity, Grok Build and OpenCode
 ```
 
-`.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo. See [`AGENTS.md`](AGENTS.md).
+`.mcp.json`, `.codex/config.toml` and `.cursor/mcp.json` are already wired in this repo. See [`AGENTS.md`](AGENTS.md). The installed app answers the same way: `formvfx mcp` starts its MCP server with no window, and `formportal app-mcp formvfx` starts it for agents FormPortal connects, wherever FormPortal keeps its apps.
+
+### Providers and the Assistant
+
+Settings > Providers holds language model providers for the Assistant panel: OpenCode Zen and OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio, and any OpenAI-compatible address of your own with its model and key. Keys are kept in the system keychain and sent only to the provider's own address. The Assistant is off until you turn it on there; it then changes the open project through FormVFX's own commands, one undo step each.
+
+### Menus and the titlebar
+
+On Linux and Windows FormVFX draws one titlebar: the menus, the project name, its tools and the window buttons. On Linux, Settings > Interface > Window > Use the desktop's titlebar brings back your desktop's own bar, with FormVFX's menus in the row under it. On macOS the menus live only in the menu bar at the top of the screen.
+
+## Android
+
+FormVFX runs on Android 14 or newer (64-bit Arm): tablets, Samsung DeX, Chromebooks and phones. It is the same window and the same engine, with FormVFX's compositing engine built for Android; a wide window with a mouse gets the desktop layout, tablets and phones get touch-sized controls. The Assistant works there with any provider, an Ollama server on another computer included; the terminal agents, OpenFX plug-ins and the MCP server for outside agents stay on the desktop, and video and audio files wait for an Android FFmpeg in formai-binaries. Build it with `setup/build_android` (see [`android/README.md`](android/README.md)); the APK is `release-dist/formvfx-<version>-android-arm64.apk`.
 
 ## Extensions
 
