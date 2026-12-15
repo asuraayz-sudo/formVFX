@@ -30,6 +30,7 @@ class Engine(private val context: Context) {
                 require(parts.size == 2 && parts[0].startsWith("http://127.0.0.1:")) { "the engine gave no address" }
                 Address(parts[0], parts[1])
             }
+            result.onSuccess { EngineProvider.publish(it.origin, it.key, "/mcp") }
             main.post {
                 outcome = result
                 starting = false
