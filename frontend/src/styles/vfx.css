@@ -267,8 +267,11 @@
 .fx-graph-body { position: relative; display: flex; flex: 1; min-height: 0; }
 .fx-graph-body .fx-graph-canvas { width: 100%; height: 100%; }
 .fx-graph-grow { flex: 1; }
-.fx-gs { position: absolute; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: var(--space-2); width: 248px; padding: var(--space-2) var(--space-3); border-left: 1px solid var(--line-0); background: var(--surface-0); color: var(--text-secondary); font-size: var(--fs-11); overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }
+.fx-gs { position: absolute; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: var(--space-2); width: 248px; padding: var(--space-2) var(--space-3); border-left: 1px solid var(--line-0); background: var(--surface-0); color: var(--text-secondary); font-size: var(--fs-11); overflow: hidden; }
 .fx-gs[hidden] { display: none; }
+.fx-gs-top { flex: none; }
+.fx-gs-scroll { display: flex; flex: 1 1 0; flex-direction: column; gap: var(--space-2); min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.fx-gs-scroll > .fx-gs-sec { flex: none; }
 .fx-gs-sec { display: flex; flex-direction: column; gap: 3px; padding-bottom: var(--space-2); border-bottom: 1px solid var(--line-0); }
 .fx-gs-sec:last-child { border-bottom: 0; }
 .fx-gs-sec[hidden] { display: none; }

@@ -111,7 +111,8 @@ export class GraphSide {
 
   constructor(private readonly ctx: Ctx) {
     this.el = el(`<aside class="fx-gs" data-automation-id="graph.inspector">
-      <div class="fx-gs-sec"><div class="fx-gs-count">No keyframe selected</div></div>
+      <div class="fx-gs-sec fx-gs-top"><div class="fx-gs-count">No keyframe selected</div></div>
+      <div class="fx-gs-scroll" data-automation-id="graph.inspectorScroll">
       <div class="fx-gs-sec fx-gs-key">
         <div class="fx-gs-row"><span>Time</span><span class="fx-gs-time"></span></div>
         <div class="fx-gs-row fx-gs-values"><span>Value</span><span class="fx-gs-vals"></span></div>
@@ -124,7 +125,9 @@ export class GraphSide {
         <div class="fx-gs-modlist"></div>
         <select class="fx-select fx-gs-add" data-automation-id="graph.addModifier"><option value="">Add Modifier...</option></select>
       </div>
+      </div>
     </aside>`);
+    this.el.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
     this.count = q(this.el, '.fx-gs-count');
     this.keyBox = q(this.el, '.fx-gs-key');
     this.valueRow = q(this.el, '.fx-gs-values');
