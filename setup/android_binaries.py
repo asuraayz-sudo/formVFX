@@ -1,6 +1,8 @@
 """Puts the programs the Android app runs into the APK: FFmpeg and ffprobe from formai-binaries' aarch64-linux-android
 release, checked against backend/app/ffmpeg_record.py, as jniLibs/arm64-v8a/libffmpeg.so and libffprobe.so (Android runs
-programs only from the app's native library folder), with the release's licence texts for the notices.
+programs only from the app's native library folder), and, because that build is --enable-shared, every library of its
+lib-aarch64-linux-android/ folder beside them under its own name, where the programs find them; with the release's
+licence texts for the notices.
 
   python3 setup/android_binaries.py --jnilibs android/staged/jniLibs --texts android/staged/ffmpeg
 
@@ -76,6 +78,12 @@ def main() -> int:
         for name, want in pins:
             if not (root / name).is_file() or digest(root / name) != want:
                 raise SystemExit(f"{name} does not match backend/app/ffmpeg_record.py; nothing was packed")
+        pinned = {name for name, _ in pins}
+        libs = root / f"lib-{TRIPLE}"
+        shared = sorted(p.relative_to(root).as_posix() for p in libs.iterdir() if p.is_file()) if libs.is_dir() else []
+        unrecorded = [name for name in shared if name not in pinned]
+        if unrecorded:
+            raise SystemExit(f"{', '.join(unrecorded)} {'is' if len(unrecorded) == 1 else 'are'} not in backend/app/ffmpeg_record.py; nothing was packed")
         out.mkdir(parents=True, exist_ok=True)
         for name, _ in pins:
             base = Path(name).name

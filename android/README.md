@@ -21,7 +21,7 @@ The Agent button lists Claude Code, Codex, OpenCode and Grok Build only when Ter
 
 ## Programs inside the APK
 
-FFmpeg and ffprobe ship as separate programs in `jniLibs/arm64-v8a` (`libffmpeg.so`, `libffprobe.so`), because Android runs programs only from an app's native library folder. `setup/build_android` takes them from formai-binaries' `aarch64-linux-android` release and checks them against `backend/app/ffmpeg_record.py`; until that release exists the build stops, unless `FORMAI_ANDROID_ALLOW_MISSING_BINARIES=1`, and then movie formats say they are not in this build.
+FFmpeg and ffprobe ship as separate programs in `jniLibs/arm64-v8a` (`libffmpeg.so`, `libffprobe.so`, with FFmpeg's shared libraries beside them under their own names), because Android runs programs only from an app's native library folder. `setup/build_android` takes them from formai-binaries' `aarch64-linux-android` release and checks them against `backend/app/ffmpeg_record.py`; until that release exists the build stops, unless `FORMAI_ANDROID_ALLOW_MISSING_BINARIES=1`, and then movie formats say they are not in this build.
 
 ## What stays on the desktop
 
