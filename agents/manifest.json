@@ -135,6 +135,7 @@
       "name": "formvfx-skillset",
       "sub_skills": [
         "agent-substrate",
+        "android",
         "desktop-and-release",
         "engine-core",
         "engine-service",
