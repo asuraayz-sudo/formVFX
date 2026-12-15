@@ -4,6 +4,7 @@ import { api } from '../engine/client';
 import type { ServerEvent } from '../engine/client';
 import { loadPrefValues } from '../engine/pref-values';
 import { AgentsPanel } from '../panels/agents';
+import { AssistantPanel } from '../ui/providers';
 import { MotionSketchPanel, SmootherPanel, WigglerPanel } from '../panels/assistants';
 import { EffectControlsPanel } from '../panels/effect-controls';
 import { EffectsPresetsPanel } from '../panels/effects-presets';
@@ -165,6 +166,7 @@ class App {
           { label: 'Start Antigravity', run: () => void this.tdock.program('antigravity') },
           { label: 'Start Grok', run: () => void this.tdock.program('grok') },
           { label: 'Agents', run: () => this.agentSetup() },
+          { label: 'Assistant', run: () => this.dock.show('assistant') },
           { label: 'Live Link', run: () => this.dock.show('dynamicLink') },
           { label: 'Generate with Comfy', run: () => this.dock.show('comfy') },
           { label: 'Command Palette...', shortcut: 'Cmd+K', run: () => void this.palette.open() },
@@ -335,6 +337,7 @@ class App {
     this.dock.register('dynamicLink', 'Live Link', () => new DynamicLinkPanel(ctx));
     this.dock.register('comfy', 'Generate with Comfy', () => new ComfyPanel(ctx));
     this.dock.register('agents', 'Agents', () => new AgentsPanel(ctx));
+    this.dock.register('assistant', 'Assistant', () => new AssistantPanel(() => void this.prefs.open('providers')));
     this.dock.register('extensions', 'Extensions', () => (this.extPanel = new ExtensionsPanel(ctx, this.formext)));
     this.dock.register('flowchart', 'Flowchart', () => new FlowchartPanel(ctx));
     this.dock.register('recipeEditor', 'Recipe Editor', () => new RecipeEditorPanel(ctx));
@@ -366,6 +369,7 @@ class App {
             { label: 'Start Cursor', run: () => void this.tdock.program('cursor') },
             { label: 'Start Antigravity', run: () => void this.tdock.program('antigravity') },
             { label: 'Start Grok', run: () => void this.tdock.program('grok') },
+            { label: 'Assistant', run: () => { if (this.home?.isShown) this.home.dismiss(); this.dock.show('assistant'); } },
             '-',
             { label: 'Agent Workspace Layout', run: () => { if (this.home?.isShown) this.home.dismiss(); this.workspace('Agent'); } },
             { label: 'Agent Activity and Setup', run: () => this.agentSetup() },

@@ -4,6 +4,7 @@ import { confirmAction, Dialog } from './dialogs';
 import { entryKnown, setEntry } from './desktop-entry';
 import { el, escapeHtml, q, setChecked, setClass, setHidden, setText, setValue } from './dom';
 import { homePref, setHomePref } from './home';
+import { ProvidersGroup } from './providers';
 import { icon } from './icons';
 import { OFFERED, readChoice, setAccent, setIntensity, setTheme, STORAGE_KEY } from './themes';
 import { isLang, language, languages, setLanguage } from './i18n';
@@ -63,13 +64,13 @@ const TITLES: Record<string, string> = {
 const SECTIONS: Array<[string, string]> = [
   ['General', 'pfGeneral'], ['Interface', 'pfInterface'], ['Composition', 'pfComposition'], ['Type', 'pfType'], ['File Handling', 'pfFile'],
   ['History & Cache', 'pfHistory'], ['Performance', 'pfPerformance'], ['Guides & Grid', 'pfGuides'], ['Audio', 'pfAudio'], ['3D', 'pfCube'],
-  ['Roto Paint', 'pfRoto'], ['Face Tracking', 'pfFace'], ['Labels', 'pfLabel'], ['Plugins', 'pfPlugins'],
+  ['Roto Paint', 'pfRoto'], ['Face Tracking', 'pfFace'], ['Labels', 'pfLabel'], ['Plugins', 'pfPlugins'], ['Providers', 'link'],
 ];
 
 const SECTION_OF: Record<string, string> = {
   general: 'General', startup: 'General', interface: 'Interface', appearance: 'Interface', composition: 'Composition', previews: 'Composition', timeline: 'Composition', type: 'Type',
   project: 'File Handling', import: 'File Handling', export: 'File Handling', disk: 'History & Cache', memory: 'Performance', video: 'Performance',
-  grids: 'Guides & Grid', audio: 'Audio', '3d': '3D', roto: 'Roto Paint', face: 'Face Tracking', labels: 'Labels', scripting: 'Plugins', plugins: 'Plugins',
+  grids: 'Guides & Grid', audio: 'Audio', '3d': '3D', roto: 'Roto Paint', face: 'Face Tracking', labels: 'Labels', scripting: 'Plugins', plugins: 'Plugins', providers: 'Providers',
 };
 
 const slug = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -92,6 +93,7 @@ export class Preferences {
   private perfUpdate: ((v: Perf) => void) | null = null;
   private syncInterface: (() => void) | null = null;
   private loadSeq = 0;
+  private readonly providers = new ProvidersGroup();
 
   constructor(private readonly ctx: Ctx) {}
 
@@ -103,6 +105,7 @@ export class Preferences {
     this.markSection(this.current || 'General');
     this.queueWire();
     this.syncInterface?.();
+    void this.providers.load();
     await this.load();
     if (page !== 'general') this.showSection(target, 'auto');
   }
@@ -116,6 +119,9 @@ export class Preferences {
     for (const [name, ic] of SECTIONS) this.addSection(name, ic);
     this.fillGeneral();
     this.fillInterface();
+    const providers = this.groupEl('Language Model Providers');
+    q(providers, '.fx-prefs-rows').replaceWith(this.providers.el);
+    (this.bodies.get('Providers') as HTMLElement).appendChild(providers);
     d.button('Done', 'primary', () => d.close());
     this.dialog = d;
     this.buildShell(d);
@@ -287,6 +293,7 @@ export class Preferences {
     for (const p of pages) have.add(SECTION_OF[p.id] ?? 'General');
     have.add('General');
     have.add('Interface');
+    have.add('Providers');
     for (const [name, sec] of this.sections) {
       setHidden(sec, !have.has(name));
       setHidden(this.tabs.get(name) as HTMLElement, !have.has(name));
