@@ -5,6 +5,7 @@ import { entryKnown, setEntry } from './desktop-entry';
 import { el, escapeHtml, q, setChecked, setClass, setHidden, setText, setValue } from './dom';
 import { homePref, setHomePref } from './home';
 import { ProvidersGroup } from './providers';
+import { titlebarState, type WindowControls } from './titlebar';
 import { icon } from './icons';
 import { OFFERED, readChoice, setAccent, setIntensity, setTheme, STORAGE_KEY } from './themes';
 import { isLang, language, languages, setLanguage } from './i18n';
@@ -94,6 +95,7 @@ export class Preferences {
   private syncInterface: (() => void) | null = null;
   private loadSeq = 0;
   private readonly providers = new ProvidersGroup();
+  windowControls: WindowControls | null = null;
 
   constructor(private readonly ctx: Ctx) {}
 
@@ -548,6 +550,17 @@ export class Preferences {
     showScale();
     q(size, '.fx-prefs-rows').append(presets, custom);
     body.append(lang, theme, size);
+    const bar = titlebarState();
+    if (bar?.setting && this.windowControls) {
+      const controls = this.windowControls;
+      const win = this.groupEl('Window');
+      const row = el<HTMLLabelElement>('<label class="fx-prefs-row"><span class="fx-prefs-label">Use the desktop\'s titlebar</span><span class="fx-prefs-ctl"><input type="checkbox" class="fx-check" data-automation-id="preferences.desktopTitlebar"></span></label>');
+      const box = q<HTMLInputElement>(row, 'input');
+      box.checked = bar.desktop;
+      box.addEventListener('change', () => void controls.useDesktopTitlebar(box.checked).then((s) => setChecked(box, s?.desktop ?? box.checked)));
+      q(win, '.fx-prefs-rows').append(row, el('<p class="fx-note fx-prefs-note">On, the desktop draws the window\'s titlebar and FormVFX\'s menus sit in a row of their own under it. Off, FormVFX draws one titlebar with its menus, the project name and the window buttons.</p>'));
+      body.append(win);
+    }
     this.syncInterface = () => {
       showScale();
       const c = readChoice();

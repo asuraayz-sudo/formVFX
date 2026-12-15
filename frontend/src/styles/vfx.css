@@ -32,6 +32,23 @@
 .fx-app { grid-template-rows: var(--cv-titlebar-h) var(--cv-options-h) minmax(0, 1fr) var(--cv-status-h); }
 
 .fx-titlebar { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+.has-own-titlebar .fx-titlebar { grid-template-columns: auto auto minmax(0, 1fr) auto auto; padding-right: 0; }
+.fx-winctl { display: flex; align-self: stretch; align-items: stretch; margin-left: var(--space-2); }
+.fx-winctl[hidden] { display: none; }
+.fx-winctl-btn { display: inline-grid; place-items: center; width: 44px; padding: 0; border: 0; background: transparent; color: var(--text-secondary); cursor: default; }
+.fx-winctl-btn svg { width: 14px; height: 14px; }
+.fx-winctl-btn:hover { background: var(--surface-raised); color: var(--text-primary); }
+.fx-winctl-close:hover { background: var(--accent-color); color: var(--text-on-accent); }
+.fx-resize-edges[hidden] { display: none; }
+.fx-resize { position: fixed; z-index: var(--z-overlay-modal); }
+.fx-resize[data-dir="North"] { top: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+.fx-resize[data-dir="South"] { bottom: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+.fx-resize[data-dir="East"] { top: 8px; bottom: 8px; right: 0; width: 4px; cursor: ew-resize; }
+.fx-resize[data-dir="West"] { top: 8px; bottom: 8px; left: 0; width: 4px; cursor: ew-resize; }
+.fx-resize[data-dir="NorthEast"] { top: 0; right: 0; width: 8px; height: 8px; cursor: nesw-resize; }
+.fx-resize[data-dir="SouthWest"] { bottom: 0; left: 0; width: 8px; height: 8px; cursor: nesw-resize; }
+.fx-resize[data-dir="NorthWest"] { top: 0; left: 0; width: 8px; height: 8px; cursor: nwse-resize; }
+.fx-resize[data-dir="SouthEast"] { bottom: 0; right: 0; width: 8px; height: 8px; cursor: nwse-resize; }
 .fx-brand .fx-mark { color: var(--accent-color); }
 .fx-mark { display: block; flex: none; }
 .fx-menubar-host { min-width: 0; overflow: hidden; }

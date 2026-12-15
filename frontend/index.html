@@ -22,6 +22,7 @@
   </style>
   <script>
     if (/Mac/.test(navigator.platform) && '__TAURI_INTERNALS__' in window) document.documentElement.classList.add('has-overlay-titlebar');
+    else if (window.__FORMVFX_TITLEBAR === 'own') document.documentElement.classList.add('has-own-titlebar');
   </script>
   <script>
 /* stylized-nodemode · theme-boot.js · v1.0.0

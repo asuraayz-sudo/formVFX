@@ -5,6 +5,7 @@ import type { ServerEvent } from '../engine/client';
 import { loadPrefValues } from '../engine/pref-values';
 import { AgentsPanel } from '../panels/agents';
 import { AssistantPanel } from '../ui/providers';
+import { WindowControls } from '../ui/titlebar';
 import { MotionSketchPanel, SmootherPanel, WigglerPanel } from '../panels/assistants';
 import { EffectControlsPanel } from '../panels/effect-controls';
 import { EffectsPresetsPanel } from '../panels/effects-presets';
@@ -142,6 +143,9 @@ class App {
       <footer class="cv-status fx-status"></footer>
     </div>`);
     appEl.appendChild(shell);
+    const controls = new WindowControls(q(shell, '.cv-titlebar'));
+    this.prefs.windowControls = controls;
+    void controls.start();
     if (document.documentElement.classList.contains('has-overlay-titlebar')) {
       for (const n of shell.querySelectorAll('.cv-titlebar, .cv-brand, .fx-menubar-host, .fx-doc-title, .fx-title-tools')) n.setAttribute('data-tauri-drag-region', '');
     }
