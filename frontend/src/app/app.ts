@@ -164,7 +164,7 @@ class App {
           { label: 'Start Cursor', run: () => void this.tdock.program('cursor') },
           { label: 'Start Antigravity', run: () => void this.tdock.program('antigravity') },
           { label: 'Start Grok', run: () => void this.tdock.program('grok') },
-          { label: 'Agents', run: () => this.dock.show('agents') },
+          { label: 'Agents', run: () => this.agentSetup() },
           { label: 'Live Link', run: () => this.dock.show('dynamicLink') },
           { label: 'Generate with Comfy', run: () => this.dock.show('comfy') },
           { label: 'Command Palette...', shortcut: 'Cmd+K', run: () => void this.palette.open() },
@@ -197,7 +197,7 @@ class App {
       fail: (message) => toast(message, 'error'),
       claude: (prompt, resume) => void this.tdock.claude(prompt, resume),
       isOpen: () => this.tdock.isOpen(),
-      openSettings: () => this.dock.show('agents'),
+      openSettings: () => this.agentSetup(),
     }));
     this.tdock.onChange = () => this.dock.resized();
     this.tdock.onResize = () => this.dock.resized();
@@ -286,6 +286,11 @@ class App {
     if (name === 'Agent') void this.tdock.show('claude');
   }
 
+  private agentSetup(): void {
+    if (this.home?.isShown) this.home.dismiss();
+    this.dock.show('agents');
+  }
+
   private agentContext(): string {
     const st = ctx.store.state;
     if (!st) return '';
@@ -362,8 +367,8 @@ class App {
             { label: 'Start Antigravity', run: () => void this.tdock.program('antigravity') },
             { label: 'Start Grok', run: () => void this.tdock.program('grok') },
             '-',
-            { label: 'Agent Workspace Layout', run: () => this.workspace('Agent') },
-            { label: 'Agent Activity and Setup', run: () => this.dock.show('agents') },
+            { label: 'Agent Workspace Layout', run: () => { if (this.home?.isShown) this.home.dismiss(); this.workspace('Agent'); } },
+            { label: 'Agent Activity and Setup', run: () => this.agentSetup() },
           ]);
         }
       });
