@@ -109,7 +109,7 @@ export class ProvidersGroup {
     setHidden(this.nameRow, p.kind !== 'custom');
     setHidden(this.remove, p.kind !== 'custom');
     const k = v.keys.find((x) => x.id === p.id);
-    setText(this.keyNote, k?.present ? `A key is stored${k.last4 ? `, ending ${k.last4}` : ''}${k.kept === 'session' ? ', for this session only: this device has no keychain' : ' in the system keychain'}. It is sent only to ${p.base_url || 'this provider'}.` : local ? 'Local servers usually need no key.' : 'No key stored. It is kept in the system keychain, never in a project file.');
+    setText(this.keyNote, k?.present ? `A key is stored${k.last4 ? `, ending ${k.last4}` : ''}${k.kept === 'file' ? " in FormVFX's encrypted key file: this device has no keychain" : ' in the system keychain'}. It is sent only to ${p.base_url || 'this provider'}.` : local ? 'Local servers usually need no key.' : 'No key stored. It is kept in the system keychain, never in a project file.');
   }
 
   private async run(step: () => Promise<View>): Promise<void> {

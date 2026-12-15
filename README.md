@@ -114,7 +114,7 @@ FormVFX loads Form extensions (API 1): FormPortal installs them, form.ext makes 
 
 ## Under the hood
 
-Version 0.81.0 · Apache-2.0 · compositing engine: FormVFX's own, in Rust (`native/fvx-core`)
+Version 0.82.0 · Apache-2.0 · compositing engine: FormVFX's own, in Rust (`native/fvx-core`)
 
 - **Engine:** `native/fvx-core` is the compositing engine, Rust with PyO3, loaded by the engine service as the `fvx_core` extension.
 - **Service:** a FastAPI engine service in `backend`, with the MCP server and the embedded terminal.

@@ -1,15 +1,23 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+import os
 import re
+import sys
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from pathlib import Path
 
 KEYCHAIN_SERVICE = "FormVFX model providers"
 ANTHROPIC_VERSION = "2023-06-01"
 MAX_TOKENS = 2048
 PLAIN_ID = re.compile(r"^[A-Za-z0-9-]{1,48}$")
+OPENCODE_LEGACY = "https://opencode.ai/zen/v1"
+OPENCODE_MODELS = "https://opencode.ai/inference/v1/models"
+OPENCODE_MESSAGES = "https://opencode.ai/inference/anthropic/v1/messages"
 
 
 @dataclass(frozen=True)
@@ -21,7 +29,7 @@ class Preset:
 
 
 PRESETS = (
-    Preset("opencode-zen", "OpenCode Zen", "https://opencode.ai/zen/v1", False),
+    Preset("opencode-zen", "OpenCode", "https://opencode.ai/inference/openai/v1", False),
     Preset("opencode-go", "OpenCode Go", "https://opencode.ai/zen/go/v1", False),
     Preset("anthropic", "Anthropic", "https://api.anthropic.com/v1", False),
     Preset("openai", "OpenAI", "https://api.openai.com/v1", False),
@@ -84,7 +92,8 @@ def normalised(raw: object) -> dict:
                "model": str(p.get("model") or "").strip(), "key_ref": key_ref(pid)}
         if known:
             row["kind"], row["name"] = "preset", known.name
-            if not known.local or not row["base_url"]:
+            legacy = pid == "opencode-zen" and row["base_url"] == OPENCODE_LEGACY
+            if (not known.local and not legacy) or not row["base_url"]:
                 row["base_url"] = known.base_url
         out.append(row)
     out.extend(_entry(p) for p in PRESETS if p.id not in seen)
@@ -105,7 +114,93 @@ def find(data: dict, pid: str | None = None) -> dict | None:
     return next((p for p in data["list"] if p["id"] == want), None)
 
 
-_memory: dict[str, str] = {}
+SECRETS_FILE = "provider-keys.sealed"
+SALT_FILE = "provider-keys.salt"
+SEAL_TAG = b"fvx1"
+
+
+def _secrets_dir() -> Path:
+    from .core import config
+
+    return config.data_dir()
+
+
+def _private_write(path: Path, data: bytes) -> None:
+    part = path.with_name(path.name + f".part-{os.getpid()}")
+    with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
+        f.write(data)
+    os.chmod(part, 0o600)
+    os.replace(part, path)
+
+
+_derived: dict[bytes, tuple[bytes, bytes]] = {}
+
+
+def _install_keys() -> tuple[bytes, bytes]:
+    salt_path = _secrets_dir() / SALT_FILE
+    if not salt_path.is_file():
+        _private_write(salt_path, os.urandom(32))
+    salt = salt_path.read_bytes()
+    if salt not in _derived:
+        material = hashlib.pbkdf2_hmac("sha256", salt, b"FormVFX model provider keys", 200_000, 64)
+        _derived[salt] = (material[:32], material[32:])
+    return _derived[salt]
+
+
+def _stream(key: bytes, nonce: bytes, size: int) -> bytes:
+    blocks = (hmac.new(key, nonce + i.to_bytes(8, "big"), hashlib.sha256).digest() for i in range((size + 31) // 32))
+    return b"".join(blocks)[:size]
+
+
+ANDROID_TAG = b"fvxa"
+
+
+def _android_vault():
+    if sys.platform != "android" and not hasattr(sys, "getandroidapilevel"):
+        return None
+    try:
+        from java import jclass
+
+        return jclass("ai.nodemode.formvfx.Secrets")
+    except Exception:
+        return None
+
+
+def _seal(plain: bytes) -> bytes:
+    vault = _android_vault()
+    if vault is not None:
+        return ANDROID_TAG + bytes(vault.seal(plain))
+    enc, mac = _install_keys()
+    nonce = os.urandom(16)
+    body = bytes(a ^ b for a, b in zip(plain, _stream(enc, nonce, len(plain))))
+    return SEAL_TAG + nonce + hmac.new(mac, SEAL_TAG + nonce + body, hashlib.sha256).digest() + body
+
+
+def _unseal(blob: bytes) -> bytes | None:
+    if blob.startswith(ANDROID_TAG):
+        vault = _android_vault()
+        opened = vault.open(blob[len(ANDROID_TAG):]) if vault is not None else None
+        return bytes(opened) if opened is not None else None
+    if not blob.startswith(SEAL_TAG) or len(blob) < len(SEAL_TAG) + 48:
+        return None
+    enc, mac = _install_keys()
+    nonce, tag, body = blob[4:20], blob[20:52], blob[52:]
+    if not hmac.compare_digest(tag, hmac.new(mac, SEAL_TAG + nonce + body, hashlib.sha256).digest()):
+        return None
+    return bytes(a ^ b for a, b in zip(body, _stream(enc, nonce, len(body))))
+
+
+def _sealed() -> dict[str, str]:
+    try:
+        plain = _unseal((_secrets_dir() / SECRETS_FILE).read_bytes())
+        data = json.loads(plain) if plain else {}
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(data, dict) else {}
+
+
+def _seal_keys(keys: dict[str, str]) -> None:
+    _private_write(_secrets_dir() / SECRETS_FILE, _seal(json.dumps(keys).encode()))
 
 
 def _keyring():
@@ -126,15 +221,17 @@ def key_set(pid: str, key: str) -> str:
         raise ProviderError("that does not look like a key")
     ring = _keyring()
     if ring is None:
-        _memory[pid] = key
-        return "session"
+        _seal_keys({**_sealed(), pid: key})
+        return "file"
     ring.set_password(KEYCHAIN_SERVICE, key_ref(pid), key)
-    _memory.pop(pid, None)
     return "keychain"
 
 
 def key_clear(pid: str) -> None:
-    _memory.pop(pid, None)
+    sealed = _sealed()
+    if pid in sealed:
+        sealed.pop(pid)
+        _seal_keys(sealed)
     ring = _keyring()
     if ring is not None:
         try:
@@ -143,23 +240,27 @@ def key_clear(pid: str) -> None:
             return
 
 
-def _key(pid: str) -> str | None:
-    if pid in _memory:
-        return _memory[pid]
+def _kept(pid: str) -> tuple[str | None, str | None]:
     ring = _keyring()
     if ring is None:
-        return None
+        key = _sealed().get(pid)
+        return key, "file" if key else None
     try:
-        return ring.get_password(KEYCHAIN_SERVICE, key_ref(pid))
+        key = ring.get_password(KEYCHAIN_SERVICE, key_ref(pid))
     except Exception:
-        return None
+        key = None
+    return key, "keychain" if key else None
+
+
+def _key(pid: str) -> str | None:
+    return _kept(pid)[0]
 
 
 def key_views(data: dict) -> list[dict]:
     out = []
     for p in data["list"]:
-        key = _key(p["id"])
-        out.append({"id": p["id"], "present": bool(key), "last4": key[-4:] if key and len(key) >= 8 else None, "kept": ("session" if p["id"] in _memory else "keychain") if key else None})
+        key, kept = _kept(p["id"])
+        out.append({"id": p["id"], "present": bool(key), "last4": key[-4:] if key and len(key) >= 8 else None, "kept": kept})
     return out
 
 
@@ -171,7 +272,7 @@ def _request(p: dict, method: str, path: str, body: dict | None = None, timeout:
     if key and not base.startswith("https://") and not _loopback(base):
         raise ProviderError(f"FormVFX sends {p['name']}'s key only over https or to this computer; change the address to https://")
     headers = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "FormVFX"}
-    if p["id"] == "anthropic" or path == "/messages":
+    if p["id"] == "anthropic" or path.endswith("/messages"):
         headers["anthropic-version"] = ANTHROPIC_VERSION
     if key:
         if p["id"] == "anthropic":
@@ -179,7 +280,7 @@ def _request(p: dict, method: str, path: str, body: dict | None = None, timeout:
         else:
             headers["Authorization"] = f"Bearer {key}"
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(base + path, data=data, method=method, headers=headers)
+    req = urllib.request.Request(path if path.startswith("https://") else base + path, data=data, method=method, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             text = r.read().decode("utf-8", "replace")
@@ -200,6 +301,10 @@ def _request(p: dict, method: str, path: str, body: dict | None = None, timeout:
         raise ProviderError(f"{p['name']} answered with something that is not JSON ({exc})") from None
 
 
+def _opencode(p: dict, current: str, path: str) -> str:
+    return current if p["id"] == "opencode-zen" and p.get("base_url") != OPENCODE_LEGACY else path
+
+
 _models: dict[str, list[dict]] = {}
 
 
@@ -211,7 +316,7 @@ def _says_anthropic(entry: dict) -> bool:
 
 
 def models(p: dict) -> list[dict]:
-    body = _request(p, "GET", "/models", timeout=20)
+    body = _request(p, "GET", _opencode(p, OPENCODE_MODELS, "/models"), timeout=20)
     rows = body.get("data") or body.get("models") or []
     out = {}
     for m in rows if isinstance(rows, list) else []:
@@ -284,7 +389,7 @@ class Conversation:
             calls = [{"id": o.get("call_id"), "name": o.get("name"), "args": _args(o.get("arguments"))} for o in output if o.get("type") == "function_call"]
             text = "\n".join(c.get("text", "") for o in output if o.get("type") == "message" for c in o.get("content") or [] if isinstance(c, dict))
             return text, [c for c in calls if c["id"] and c["name"]]
-        reply = _request(p, "POST", "/messages", {"model": p["model"], "max_tokens": MAX_TOKENS, "system": self.system, "messages": self.items, "tools": self.tools})
+        reply = _request(p, "POST", _opencode(p, OPENCODE_MESSAGES, "/messages"), {"model": p["model"], "max_tokens": MAX_TOKENS, "system": self.system, "messages": self.items, "tools": self.tools})
         content = [c for c in reply.get("content") or [] if isinstance(c, dict)]
         self.items.append({"role": "assistant", "content": content})
         calls = [{"id": c.get("id"), "name": c.get("name"), "args": c.get("input") or {}} for c in content if c.get("type") == "tool_use"]
