@@ -4,6 +4,7 @@ import { api, RpcFailure, wsUrl, type ServerEvent } from './engine/client';
 import { keyHeaders, windowKey } from './engine/window-key';
 import { ChatPane } from './ui/chat-pane';
 import { isMac } from './ui/dom';
+import { onAndroid } from './ui/platform';
 
 export const DOCK_KEY = 'formvfx.termdock';
 export const DOCK_OLD_HEIGHT = 'formvfx.termdock.h';
@@ -186,7 +187,7 @@ export function formvfxDock(deps: DockDeps): DockAdapter<MoreKind> {
     passKey: isDockKey,
     isDockChord: () => false,
     chordLabel: () => `${mod}+J`,
-    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok', 'opencode', 'ollama'] }),
+    tabs: () => ({ builtin: onAndroid() ? [] : ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok', 'opencode', 'ollama'] }),
     classes: { iconButton: 'cv-icon-btn', button: 'cv-btn', primaryButton: 'cv-btn-primary', input: 'cv-input', select: 'cv-input fx-select', note: 'cv-note' },
     t: (_key, english) => english,
     onTheme: (handler) => document.addEventListener('nm:ui-settings-changed', handler),
