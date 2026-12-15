@@ -2,11 +2,11 @@
 
 Generated from the formvfx engine by `./formvfx agents sync`; do not edit by hand.
 
-767 commands in 67 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
+771 commands in 67 namespaces. Every menu item, button and drag in formvfx is one of these. Run one with `execute {command, params}` over MCP, inside `batch` for several as one undo step, or `formvfx exec ID 'JSON'` from a shell. `describe_command ID` returns the JSON Schema. In the parameter summaries `?` marks an optional parameter, `a|b` lists the accepted values, and `layers?`/`layer?` default to the selected layers. Times are composition seconds unless the summary says layer seconds.
 
 ## Contents
 
-`file` (60) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (32) `layer` (123) `prop` (25) `keys` (36) `anim` (8) `time` (13) `markers` (5) `effect` (20) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (7) `track` (26) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (6) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `mesh` (3) `multiEdit` (1) `physics` (1) `proc` (14) `recipe` (11) `rig` (2) `stage` (1)
+`file` (60) `edit` (26) `project` (11) `item` (1) `footage` (9) `comp` (32) `layer` (123) `prop` (25) `keys` (36) `anim` (8) `time` (17) `markers` (5) `effect` (20) `mask` (17) `path` (7) `paths` (3) `shape` (6) `text` (15) `camera` (19) `light` (3) `material` (7) `track` (26) `warp` (3) `roto` (14) `paint` (6) `puppet` (10) `liquify` (2) `contentFill` (2) `face` (5) `essential` (27) `expr` (2) `script` (1) `scriptui` (7) `render` (6) `renderQueue` (22) `playback` (6) `view` (61) `window` (8) `editor` (1) `scopes` (1) `cache` (2) `jobs` (3) `mediaBrowser` (7) `templates` (5) `prefs` (5) `shortcuts` (7) `storage` (3) `app` (12) `engine` (1) `command` (2) `motion` (1) `learn` (5) `help` (7) `behavior` (4) `clipboard` (1) `cloner` (2) `color` (2) `data` (3) `export` (1) `extensions` (5) `mesh` (3) `multiEdit` (1) `physics` (1) `proc` (14) `recipe` (11) `rig` (2) `stage` (1)
 
 ## file
 
@@ -666,14 +666,24 @@ Generated from the formvfx engine by `./formvfx agents sync`; do not edit by han
   `{time? (s) | frame? | timecode?}`
 - `time.go` Go To
   `{to: start|end|workStart|workEnd|layerIn|layerOut|nextKey|prevKey, layer?, prop?}`
-- `time.nextFrame` Next Frame · PageDown
+- `time.nextFrame` Next Frame · ArrowRight
   `{frames?}`
-- `time.previousFrame` Previous Frame · PageUp
+- `time.previousFrame` Previous Frame · ArrowLeft
   `{frames?}`
-- `time.forward10` Forward 10 Frames · Shift+PageDown
-- `time.back10` Back 10 Frames · Shift+PageUp
-- `time.start` Go to Start · Home
-- `time.end` Go to End · End
+- `time.forward10` Jump Forward · Shift+ArrowRight
+  `{} · by the Shift + Arrow Jump preference (timeline.shiftFrames, 10 by default)`
+- `time.back10` Jump Back · Shift+ArrowLeft
+  `{} · by the Shift + Arrow Jump preference (timeline.shiftFrames, 10 by default)`
+- `time.start` Go to Start
+- `time.end` Go to End
+- `time.workAreaStart` Go to Work Area Start · Home
+  `{comp?}`
+- `time.workAreaEnd` Go to Work Area End · End
+  `{comp?}`
+- `time.previousLayerKey` Previous Keyframe of the Selected Layers · PageUp
+  `{comp?} · every layer when none is selected`
+- `time.nextLayerKey` Next Keyframe of the Selected Layers · PageDown
+  `{comp?} · every layer when none is selected`
 - `time.layerIn` Go to Layer In Point · I
   `{comp?} · the selected (or top) layer's in point`
 - `time.layerOut` Go to Layer Out Point · O

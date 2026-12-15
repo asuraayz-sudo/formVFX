@@ -1,6 +1,6 @@
 import type { Client } from './client';
 
-export const LIVE_PREFS = ['grids.spacing', 'grids.guideColor', 'audio.previewVolume', 'audio.previewSeconds', 'timeline.shiftFrames'] as const;
+export const LIVE_PREFS = ['grids.spacing', 'grids.guideColor', 'audio.previewVolume', 'audio.previewSeconds'] as const;
 export type LivePref = (typeof LIVE_PREFS)[number];
 
 const values = new Map<string, unknown>();

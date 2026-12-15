@@ -1,7 +1,6 @@
 import type { Ctx, ToolId } from '../app/ctx';
 import { anyDialogOpen } from './dialogs';
 import { isMac } from './dom';
-import { prefNumber } from '../engine/pref-values';
 
 interface Binding {
   command: string;
@@ -29,19 +28,7 @@ const TOOL_KEYS: Record<string, ToolId[]> = {
 
 const REVEAL = new Set(['P', 'S', 'R', 'T', 'A', 'E', 'M', 'F', 'L', 'U']);
 const PLAYHEAD_PANELS = new Set(['timeline', 'composition', 'footage', 'layer']);
-
-function playheadMove(combo: string): [string, Record<string, unknown>] | null {
-  const jump = Math.max(1, Math.round(prefNumber('timeline.shiftFrames', 10)));
-  if (combo === 'ArrowLeft') return ['time.previousFrame', { frames: 1 }];
-  if (combo === 'ArrowRight') return ['time.nextFrame', { frames: 1 }];
-  if (combo === 'Shift+ArrowLeft') return ['time.previousFrame', { frames: jump }];
-  if (combo === 'Shift+ArrowRight') return ['time.nextFrame', { frames: jump }];
-  if (combo === 'Home') return ['time.go', { to: 'workStart' }];
-  if (combo === 'End') return ['time.go', { to: 'workEnd' }];
-  if (combo === 'PageUp') return ['time.go', { to: 'prevKey' }];
-  if (combo === 'PageDown') return ['time.go', { to: 'nextKey' }];
-  return null;
-}
+const PLAYHEAD_COMMANDS = new Set(['time.previousFrame', 'time.nextFrame', 'time.back10', 'time.forward10', 'time.workAreaStart', 'time.workAreaEnd', 'time.previousLayerKey', 'time.nextLayerKey']);
 const NUMPAD: Record<string, string> = { Multiply: '*', Add: '+', Subtract: '-', Decimal: '.', Divide: '/' };
 
 export function comboOf(e: KeyboardEvent): string {
@@ -106,12 +93,8 @@ export class Keys {
     const combo = comboOf(e);
     if (!combo) return;
     if (this.nativeOwned?.has(combo)) return;
-    const head = this.handlers && PLAYHEAD_PANELS.has(this.handlers.focused()) ? playheadMove(combo) : null;
-    if (head) {
-      e.preventDefault();
-      void this.ctx.invoke(head[0], head[1]);
-      return;
-    }
+    const bound = this.table.get(combo);
+    if (bound && PLAYHEAD_COMMANDS.has(bound.command) && !PLAYHEAD_PANELS.has(this.handlers?.focused() ?? '')) return;
     const now = performance.now();
     const double = this.last.combo === combo && now - this.last.at < 350;
     this.last = { combo, at: now };

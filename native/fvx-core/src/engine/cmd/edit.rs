@@ -274,12 +274,38 @@ pub fn prev_frame(e: &mut Engine, p: &Json) -> Res {
     step(e, p, -1.0)
 }
 
+fn shift_jump(e: &Engine) -> f64 {
+    super::session::pref(e, "timeline.shiftFrames").as_f64().filter(|n| n.is_finite()).unwrap_or(10.0).round().max(1.0)
+}
+
 pub fn forward10(e: &mut Engine, p: &Json) -> Res {
-    step(e, p, 10.0)
+    let n = shift_jump(e);
+    step(e, p, n)
 }
 
 pub fn back10(e: &mut Engine, p: &Json) -> Res {
-    step(e, p, -10.0)
+    let n = shift_jump(e);
+    step(e, p, -n)
+}
+
+fn go_to(e: &mut Engine, p: &Json, to: &str) -> Res {
+    time_go(e, &json!({"to": to, "comp": p.get("comp")}))
+}
+
+pub fn work_area_start(e: &mut Engine, p: &Json) -> Res {
+    go_to(e, p, "workStart")
+}
+
+pub fn work_area_end(e: &mut Engine, p: &Json) -> Res {
+    go_to(e, p, "workEnd")
+}
+
+pub fn previous_layer_key(e: &mut Engine, p: &Json) -> Res {
+    go_to(e, p, "prevKey")
+}
+
+pub fn next_layer_key(e: &mut Engine, p: &Json) -> Res {
+    go_to(e, p, "nextKey")
 }
 
 pub fn time_start(e: &mut Engine, p: &Json) -> Res {
