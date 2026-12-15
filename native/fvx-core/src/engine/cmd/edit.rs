@@ -306,10 +306,14 @@ pub fn time_go(e: &mut Engine, p: &Json) -> Res {
         "layerOut" => sel_layer.and_then(|l| c.layer(l)).map(|l| l.out_point - c.frame_duration()).ok_or("select a layer")?,
         "nextKey" | "prevKey" => {
             let mut times = vec![];
-            let layers: Vec<&crate::model::Layer> = match sel_layer.and_then(|l| c.layer(l)) {
+            let picked: Vec<u64> = match pu(p, "layer") {
                 Some(l) => vec![l],
-                None => c.layers.iter().collect(),
+                None => e.state.selected_layers.clone(),
             };
+            let mut layers: Vec<&crate::model::Layer> = picked.iter().filter_map(|l| c.layer(*l)).collect();
+            if layers.is_empty() {
+                layers = c.layers.iter().collect();
+            }
             let only = pu(p, "prop");
             for l in layers {
                 l.props.for_each_prop(&mut |pr| {
@@ -498,6 +502,11 @@ pub fn prefs_pages(e: &mut Engine, _: &Json) -> Res {
         json!({"key": "audio.previewSeconds", "label": "Preview Length", "type": "number", "min": 5, "max": 600, "unit": "seconds"}),
         json!({"note": "How loud the composition's audio plays while previewing, and how many seconds of it are mixed when a preview starts. Renders are not affected."}),
     ];
+    let timeline = vec![
+        json!({"section": "Playhead Keys"}),
+        json!({"key": "timeline.shiftFrames", "label": "Shift + Arrow Jump", "type": "int", "min": 1, "unit": "frames", "steppers": true}),
+        json!({"note": "With the Timeline or the Composition viewer focused, Left and Right move the playhead one frame and Shift with them this many frames. Home and End go to the start and end of the work area; Page Up and Page Down go to the previous and next keyframe of the selected layers, or of every layer when none is selected."}),
+    ];
     let three_d = vec![
         json!({"section": "New Cameras"}),
         json!({"key": "threeD.focalLength", "label": "Default Focal Length", "type": "number", "min": 1, "max": 1000, "unit": "mm"}),
@@ -530,6 +539,7 @@ pub fn prefs_pages(e: &mut Engine, _: &Json) -> Res {
         {"id": "import", "items": import},
         {"id": "export", "items": export_items},
         {"id": "previews", "items": previews},
+        {"id": "timeline", "items": timeline},
         {"id": "disk", "items": disk},
         {"id": "memory", "items": []},
         {"id": "grids", "items": grids},
@@ -552,7 +562,10 @@ pub fn prefs_get(e: &mut Engine, p: &Json) -> Res {
 
 pub fn prefs_set(e: &mut Engine, p: &Json) -> Res {
     let k = ps(p, "key").ok_or("pass `key`")?.to_string();
-    let v = p.get("value").cloned().unwrap_or(Json::Null);
+    let mut v = p.get("value").cloned().unwrap_or(Json::Null);
+    if k == "timeline.shiftFrames" {
+        v = json!(v.as_f64().filter(|n| n.is_finite()).unwrap_or(10.0).round().max(1.0) as i64);
+    }
     if crate::render::diskcache::persisted(&k) {
         crate::render::diskcache::configure(&k, &v);
         crate::render::diskcache::save_pref(&k, &v);

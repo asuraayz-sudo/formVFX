@@ -193,6 +193,7 @@ pub fn default_pref(k: &str) -> Option<Json> {
         "grids.guideColor" => Some(json!("")),
         "audio.previewVolume" => Some(json!(0)),
         "audio.previewSeconds" => Some(json!(120)),
+        "timeline.shiftFrames" => Some(json!(10)),
         "threeD.focalLength" => Some(json!(50)),
         "plugins.ofxFolders" => Some(json!("")),
         "plugins.ofxLibraryFolders" => Some(json!("")),
