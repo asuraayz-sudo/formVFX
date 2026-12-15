@@ -1,4 +1,4 @@
-"""python3 setup/notices_android.py --site DIR --out FILE: the third-party notices the Android app carries.
+"""python3 setup/notices_android.py --site DIR [--ffmpeg DIR] --out FILE: the third-party notices the Android app carries.
 
 The file is THIRD-PARTY-NOTICES.txt (the window's JavaScript packages, the engine's Rust crates and the Python packages
 it shares with the desktop app) followed by what only the Android app adds: Chaquopy and the Python runtime it embeds with
@@ -40,11 +40,22 @@ def packages(site: Path) -> list[tuple[str, str, str, str]]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--site", required=True, type=Path)
+    parser.add_argument("--ffmpeg", type=Path)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
     parts = [(REPO / "THIRD-PARTY-NOTICES.txt").read_text(encoding="utf-8").rstrip(), "", RULE, "FormVFX for Android: what the Android app adds", RULE, ""]
     for name, version, licence, url, why in RUNTIME:
         parts += [f"runtime: {name} {version}", f"Licence: {licence}", f"Source: {url}", why, ""]
+    if args.ffmpeg and (args.ffmpeg / "RELEASE").is_file():
+        release = (args.ffmpeg / "RELEASE").read_text(encoding="utf-8").strip()
+        url = f"https://github.com/nodemode-dev/formai-binaries/releases/tag/ffmpeg-{release}"
+        parts += [f"binary: ffmpeg {release}", "Licence: LGPL-2.1-or-later", f"Source: {url}",
+                  "FFmpeg and ffprobe ship in this app as separate programs (lib/arm64/libffmpeg.so and libffprobe.so), never linked into it. "
+                  f"They are the LGPL build (--disable-gpl --disable-nonfree) published at {url}, which carries their complete source code; "
+                  "you may replace them with your own build of the same release.", ""]
+        for doc in ("LGPL-2.1.txt", "THIRD-PARTY-NOTICES.txt"):
+            if (args.ffmpeg / doc).is_file():
+                parts += [(args.ffmpeg / doc).read_text(encoding="utf-8", errors="replace").strip(), ""]
     for name, version, licence, body in packages(args.site):
         parts += [f"python: {name} {version}", f"Licence: {licence}", "", body or "(the package carries no separate licence file; its licence is named above)", "", "-" * 78, ""]
     args.out.write_text("\n".join(parts) + "\n", encoding="utf-8")

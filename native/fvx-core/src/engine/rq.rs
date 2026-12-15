@@ -1186,6 +1186,9 @@ fn open_writer(m: &OutputModule, path: String, r: &Renderer, comp: &Comp, comp_i
         return Ok(wr);
     }
     if !media::has_ffmpeg() {
+        if cfg!(target_os = "android") {
+            return Err("movie formats are not in this Android build of FormVFX (it carries no FFmpeg); PNG, JPEG, TIFF and EXR sequences, WAV and AIFF render without it".into());
+        }
         return Err("movie formats need FFmpeg on PATH (or set FORMVFX_FFMPEG); PNG, JPEG, TIFF and EXR sequences, WAV and AIFF render without it".into());
     }
     let main10 = m.profile == "main10";

@@ -25,7 +25,7 @@ class Engine(private val context: Context) {
             val result = runCatching {
                 if (!Python.isStarted()) Python.start(AndroidPlatform(context))
                 val said = Python.getInstance().getModule("formvfx_android")
-                    .callAttr("start", context.filesDir.absolutePath, "").toString()
+                    .callAttr("start", context.filesDir.absolutePath, "", context.applicationInfo.nativeLibraryDir).toString()
                 val parts = said.split("\n", limit = 2)
                 require(parts.size == 2 && parts[0].startsWith("http://127.0.0.1:")) { "the engine gave no address" }
                 Address(parts[0], parts[1])

@@ -167,9 +167,8 @@ def _run() -> None:
 
 
 def start() -> None:
-    if prefer() or shutil.which("ffmpeg"):
+    if host_triple().endswith("-linux-android") or prefer() or shutil.which("ffmpeg"):
         return
-    android = host_triple().endswith("-linux-android")
-    if os.environ.get("FORM_FFMPEG_AUTO", "1" if getattr(sys, "frozen", False) or android else "0") == "0":
+    if os.environ.get("FORM_FFMPEG_AUTO", "1" if getattr(sys, "frozen", False) else "0") == "0":
         return
     threading.Thread(target=_run, name="ffmpeg-fetch", daemon=True).start()

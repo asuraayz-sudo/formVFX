@@ -19,6 +19,13 @@ def _free_port() -> int:
         return probe.getsockname()[1]
 
 
+def _programs(native: str) -> None:
+    for program in ("ffmpeg", "ffprobe"):
+        packed = Path(native) / f"lib{program}.so" if native else None
+        if packed and packed.is_file():
+            os.environ[f"FORMVFX_{program.upper()}"] = str(packed)
+
+
 def _environment(home: str, dist: str, port: int) -> Path:
     data = Path(home) / "Formvfx"
     os.environ["HOME"] = home
@@ -41,12 +48,13 @@ def available() -> tuple[bool, str]:
     return native.available()
 
 
-def start(home: str, dist: str) -> str:
+def start(home: str, dist: str, native: str = "") -> str:
     if _HELD.get("address"):
         return _HELD["address"]
     here = Path(__file__).resolve().parent
     port = _free_port()
     data = _environment(home, dist or str(here / "formvfx_dist"), port)
+    _programs(native)
     ok, why = available()
     if not ok:
         raise NotOnAndroid(f"FormVFX's compositing engine is not available on Android on this device ({why})")

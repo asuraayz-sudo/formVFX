@@ -11,6 +11,7 @@ val tauriVersion = (JsonSlurper().parse(File(repoRoot, "src-tauri/tauri.conf.jso
 val appVersion = (findProperty("formvfxVersion") as String?)?.takeIf { it.isNotBlank() } ?: tauriVersion
 val numbers = appVersion.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 } + listOf(0, 0, 0)
 val stagedPython = File(rootDir, "staged/python")
+val stagedPrograms = File(rootDir, "staged/jniLibs")
 val wheels = File(rootDir, "staged/wheels")
 fun secret(name: String): String? = (System.getenv("FORMAI_ANDROID_$name") ?: System.getenv("FORMVFX_ANDROID_$name") ?: System.getenv("FORMPDF_ANDROID_$name"))?.takeIf { it.isNotBlank() }
 val keystore = secret("KEYSTORE")?.takeIf { File(it).isFile }
@@ -57,9 +58,15 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    sourceSets {
+        getByName("main") {
+            jniLibs.srcDir(stagedPrograms)
+        }
+    }
+
     packaging {
         jniLibs {
-            useLegacyPackaging = false
+            useLegacyPackaging = true
         }
     }
 }

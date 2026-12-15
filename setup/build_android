@@ -53,6 +53,11 @@ mkdir -p "$STAGE/wheels" "$STAGE/python"
 "$STAGE/venv/bin/python" -m pip install -q maturin==1.16.0
 PATH="$STAGE/venv/bin:$PATH" "$STAGE/venv/bin/python" setup/android_wheels.py --ndk "$NDK_HOME" --out "$STAGE/wheels"
 
+say "2b: the programs the app runs, from formai-binaries' aarch64-linux-android release"
+rm -rf "$STAGE/jniLibs" "$STAGE/ffmpeg"
+"$STAGE/venv/bin/python" setup/android_binaries.py --jnilibs "$STAGE/jniLibs" --texts "$STAGE/ffmpeg" \
+  || fail "formai-binaries has no aarch64-linux-android release of FFmpeg yet; publish it first, or set FORMAI_ANDROID_ALLOW_MISSING_BINARIES=1 to build without it"
+
 say "3 of 5: the engine, the window and the Python client, staged for Chaquopy"
 tar -C backend --exclude='__pycache__' --exclude='*.pyc' -cf - app formvfx_android.py | tar -C "$STAGE/python" -xf -
 tar -C python --exclude='__pycache__' --exclude='*.pyc' -cf - formvfx | tar -C "$STAGE/python" -xf -
@@ -66,7 +71,7 @@ say "4 of 5: the notices for what the APK carries"
   --python-version 3.13 --implementation cp --abi cp313 --abi abi3 --only-binary=:all: \
   --find-links "$STAGE/wheels" --extra-index-url https://chaquo.com/pypi-13.1 \
   -r backend/requirements_android.txt
-"$STAGE/venv/bin/python" setup/notices_android.py --site "$STAGE/site" --out "$STAGE/python/THIRD-PARTY-NOTICES.txt"
+"$STAGE/venv/bin/python" setup/notices_android.py --site "$STAGE/site" --ffmpeg "$STAGE/ffmpeg" --out "$STAGE/python/THIRD-PARTY-NOTICES.txt"
 cp LICENSE NOTICE.md "$STAGE/python/"
 
 say "5 of 5: the APK"
