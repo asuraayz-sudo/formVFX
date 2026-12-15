@@ -42,7 +42,6 @@
 .fx-resize-edges[hidden] { display: none; }
 :root[data-form="tablet"], :root[data-form="phone"] { --ctl-sm: 32px; --ctl-md: 36px; --ctl: 40px; --ctl-lg: 44px; --ctl-xl: 48px; --cv-titlebar-h: 48px; }
 :root[data-form="tablet"] .cv-icon-btn, :root[data-form="phone"] .cv-icon-btn { min-width: 36px; min-height: 36px; }
-:root[data-form-os="android"][data-form-keyboard="0"]:not([data-form="desktop"]) .fx-menubar-host { width: 0; visibility: hidden; }
 :root[data-form="phone"] .fx-doc-title { visibility: hidden; }
 :root[data-form="phone"] .fx-ws { display: none; }
 .fx-resize { position: fixed; z-index: var(--z-overlay-modal); }

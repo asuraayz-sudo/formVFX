@@ -38,10 +38,9 @@ export class WindowControls {
       <button class="fx-winctl-btn fx-winctl-close" type="button" data-w="close" title="Close" aria-label="Close">${ICONS.close}</button>
     </div>`);
     this.edges = el(`<div class="fx-resize-edges" aria-hidden="true">${EDGES.map((d) => `<div class="fx-resize" data-dir="${d}"></div>`).join('')}</div>`);
-    setHidden(this.box, true);
-    setHidden(this.edges, true);
     header.appendChild(this.box);
     document.body.appendChild(this.edges);
+    this.apply(document.documentElement.classList.contains('has-own-titlebar'));
     for (const b of Array.from(this.box.querySelectorAll<HTMLButtonElement>('[data-w]'))) b.addEventListener('click', () => void this.act(b.dataset.w as string));
     for (const edge of Array.from(this.edges.querySelectorAll<HTMLElement>('[data-dir]'))) {
       edge.addEventListener('mousedown', (e) => {
@@ -60,16 +59,15 @@ export class WindowControls {
 
   async start(): Promise<void> {
     state = await invoke<TitlebarState>('titlebar_get');
-    this.apply();
+    if (state) this.apply(state.own);
     const w = await this.win();
     if (!w || isMac()) return;
     await w.onResized(() => void this.syncMax());
     await this.syncMax();
   }
 
-  private apply(): void {
-    const own = !!state?.own;
-    document.documentElement.classList.toggle('has-own-titlebar', own);
+  private apply(own: boolean): void {
+    if (document.documentElement.classList.contains('has-own-titlebar') !== own) document.documentElement.classList.toggle('has-own-titlebar', own);
     setHidden(this.box, !own);
     setHidden(this.edges, !own || !/Linux/.test(navigator.platform || navigator.userAgent));
     for (const n of [this.header, q(this.header, '.fx-doc-title'), q(this.header, '.fx-menubar-host')]) {
@@ -101,7 +99,7 @@ export class WindowControls {
     const next = await invoke<TitlebarState>('titlebar_set', { desktop: on });
     if (next) {
       state = next;
-      this.apply();
+      this.apply(next.own);
     }
     return state;
   }

@@ -24,7 +24,7 @@ The window draws frames the engine renders, so the WebView needs neither WebGPU 
 
 ## 3. Form factor at document start · _v0.82.0 (MainActivity.platform, onConfigurationChanged; frontend ui/platform.ts)
 
-`window.__FORM_PLATFORM__` is set with the window key by a start-of-document script, so the first paint already has the right density: `data-form` on the root switches the control height tokens to touch sizes on tablet and phone. A resize on DeX or ChromeOS, a rotation or a keyboard plugged in sends the new value and a `form-platform` event without reloading. Without a physical keyboard the menu bar row hides and the command search button in the titlebar is the overflow; with a keyboard on a wide window the menu bar shows.
+`window.__FORM_PLATFORM__` is set with the window key by a start-of-document script, so the first paint already has the right density: `data-form` on the root switches the control height tokens to touch sizes on tablet and phone. A resize on DeX or ChromeOS, a rotation or a keyboard plugged in sends the new value and a `form-platform` event without reloading. The window's own menu row shows on every form factor, touch-sized on tablet and phone (contract C4 as revised); there is no separate app bar.
 
 ## 4. Files · _v0.82.0 (MainActivity.take, Bridge.share; Files)
 
