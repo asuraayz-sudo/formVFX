@@ -33,6 +33,8 @@ import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
 
+private const val TERMUX_REQUEST = 41
+
 class MainActivity : AppCompatActivity() {
     private lateinit var root: FrameLayout
     private var web: WebView? = null
@@ -42,6 +44,7 @@ class MainActivity : AppCompatActivity() {
     private val incoming = mutableListOf<String>()
     private val io = Executors.newSingleThreadExecutor()
     private var choosing: ValueCallback<Array<Uri>>? = null
+    private var asking: String? = null
 
     private val chooser = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val callback = choosing ?: return@registerForActivityResult
@@ -241,7 +244,33 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun termuxAnswer(token: String) = Termux.probe(this) { state ->
+        web?.evaluateJavascript("window.__formvfxTermux && window.__formvfxTermux(${JSONObject.quote(token)}, ${state.json()})", null)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == TERMUX_REQUEST) asking?.let { termuxAnswer(it) }
+        asking = null
+    }
+
     inner class Bridge {
+        @JavascriptInterface
+        fun termuxState(token: String) = runOnUiThread { termuxAnswer(token) }
+
+        @JavascriptInterface
+        fun termuxAllow(token: String) = runOnUiThread {
+            if (!Termux.installed(this@MainActivity) || Termux.permitted(this@MainActivity)) {
+                termuxAnswer(token)
+            } else {
+                asking = token
+                requestPermissions(arrayOf(Termux.PERMISSION), TERMUX_REQUEST)
+            }
+        }
+
+        @JavascriptInterface
+        fun termuxStart(id: String): Boolean = Termux.start(this@MainActivity, id, mapOf("FORMVFX_URL" to (origin ?: "")))
+
         @JavascriptInterface
         fun share(token: String, path: String, name: String, mime: String) = onPage(token, path) { file ->
             val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.files", file)

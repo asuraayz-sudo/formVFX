@@ -6,6 +6,8 @@ import { loadPrefValues } from '../engine/pref-values';
 import { AgentsPanel } from '../panels/agents';
 import { AssistantPanel } from '../ui/providers';
 import { WindowControls } from '../ui/titlebar';
+import { onAndroid } from '../ui/platform';
+import { termuxAllow, termuxStart, termuxState } from '../ui/termux';
 import { MotionSketchPanel, SmootherPanel, WigglerPanel } from '../panels/assistants';
 import { EffectControlsPanel } from '../panels/effect-controls';
 import { EffectsPresetsPanel } from '../panels/effects-presets';
@@ -294,6 +296,17 @@ class App {
     if (name === 'Agent') void this.tdock.show('claude');
   }
 
+  private async androidAgents(r: DOMRect): Promise<void> {
+    const state = await termuxState();
+    const assistant: PopupEntry = { label: 'Assistant', run: () => { if (this.home?.isShown) this.home.dismiss(); this.dock.show('assistant'); } };
+    const found: PopupEntry[] = (state?.agents ?? []).map((a) => ({ label: `Start ${a.label} in Termux`, run: () => { if (!termuxStart(a.id)) toast(`Termux did not start ${a.label}`, 'error'); } }));
+    const steps: PopupEntry[] = found.length || !state ? [] : [
+      { label: state.installed ? `1. ${state.steps[0] ?? 'Allow running commands in Termux'}` : 'Install Termux to run Claude Code, Codex, OpenCode or Grok Build on this device', run: () => void termuxAllow().then((s) => toast(s?.note || (s?.agents.length ? 'Termux is ready' : 'Termux found no agent on its PATH'))) },
+      { label: `2. ${state.steps[1] ?? 'Set allow-external-apps=true in ~/.termux/termux.properties'}`, run: () => toast(state.steps[1] ?? state.note) },
+    ];
+    contextMenu(r.left, r.bottom + 4, [...found, ...steps, ...(found.length || steps.length ? ['-' as const] : []), assistant, { label: 'Agent Activity and Setup', run: () => this.agentSetup() }]);
+  }
+
   private agentSetup(): void {
     if (this.home?.isShown) this.home.dismiss();
     this.dock.show('agents');
@@ -365,7 +378,8 @@ class App {
         if (t === 'redo') void ctx.run('edit.redo', {}, true);
         if (t === 'palette') void this.palette.open();
         if (t === 'settings') void this.prefs.open();
-        if (t === 'agent') {
+        if (t === 'agent' && onAndroid()) void this.androidAgents(b.getBoundingClientRect());
+        else if (t === 'agent') {
           const r = b.getBoundingClientRect();
           contextMenu(r.left, r.bottom + 4, [
             { label: 'Open Terminal', shortcut: 'Cmd+J', run: () => void this.tdock.show('shell') },
