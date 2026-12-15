@@ -16,6 +16,8 @@ Route every change to formvfx's code through this file. It maps the subsystems, 
 | Agent substrate | `backend/app/agent/`, `setup/agents.py`, `setup/mcp_stdio.py`, `setup/fx.py`, `.claude/skills/formvfx-harness` | `sub-skills/agent-substrate/SUB-SKILL.md` |
 | Interface | `frontend/src/` | `sub-skills/interface/SUB-SKILL.md` |
 | Desktop and release | `src-tauri/`, `setup/freeze_backend`, `setup/desktop_*`, `.github/workflows/` | `sub-skills/desktop-and-release/SUB-SKILL.md` |
+| Android | `android/`, `setup/build_android`, `setup/android_wheels.py`, `backend/formvfx_android.py`, `frontend/src/ui/platform.ts` | `sub-skills/android/SUB-SKILL.md` |
+| Providers and the Assistant | `backend/app/providers.py`, `backend/app/routers/assistant.py`, `frontend/src/ui/providers.ts` | `sub-skills/agent-substrate/SUB-SKILL.md` |
 | Verification | a procedure | `sub-skills/verification/SUB-SKILL.md` |
 
 ## How the pieces depend
