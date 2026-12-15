@@ -35,7 +35,7 @@ usage: ./formvfx [command] [options]
 
   claude [ARGS]         start Claude Code here, connected to formvfx over MCP (starts the engine when needed)
   mcp                   formvfx over MCP's stdio transport (starts the engine when needed)
-  agents install|sync|status  set Claude Code, Codex, Cursor, Antigravity and Grok up (install), refresh the skills (sync)
+  agents install|sync|status  set Claude Code, Codex, Cursor, Antigravity, Grok Build and OpenCode up (install), refresh the skills (sync)
   counts [--check]      code sizes for the README
   presets [--check]     rebuild presets/text-animators.json from setup/text_presets.py
   clean [--all]         remove build output (--all also venv and node_modules)

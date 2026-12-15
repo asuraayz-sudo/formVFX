@@ -155,7 +155,7 @@ def _toml_entry(block: str) -> dict:
 
 
 def install_grok(home: Path, dry: bool, said: list) -> None:
-    said.append("Grok:")
+    said.append("Grok Build:")
     cfg = home / ".grok" / "config.toml"
     cmd = launch()
     block = f"[mcp_servers.formvfx]\ncommand = {json.dumps(cmd)}\nargs = [\"mcp\"]\nenabled = true\nstartup_timeout_sec = 90\n"
@@ -183,7 +183,38 @@ def install_grok(home: Path, dry: bool, said: list) -> None:
     _copy_skill(home / ".grok" / "skills" / SKILL, dry, said)
 
 
-CLIENTS = {"claude": install_claude, "codex": install_codex, "cursor": install_cursor, "antigravity": install_antigravity, "grok": install_grok}
+def install_opencode(home: Path, dry: bool, said: list) -> None:
+    said.append("OpenCode:")
+    base = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    cfg = base / "opencode" / "opencode.json"
+    try:
+        data = json.loads(cfg.read_text(encoding="utf-8") or "{}") if cfg.exists() else {}
+    except (OSError, ValueError):
+        data = None
+    servers = data.get("mcp", {}).get("servers", {}) if isinstance(data, dict) and isinstance(data.get("mcp", {}), dict) else None
+    if not isinstance(servers, dict):
+        said.append(f"  {cfg} is not an OpenCode settings file formvfx can read; left alone")
+        return
+    entry = {"type": "local", "command": [launch(), "mcp"]}
+    have = servers.get("formvfx")
+    if have == entry:
+        said.append(f"  MCP server formvfx already in {cfg}")
+    elif isinstance(have, dict) and (have.get("command") or [None])[-1:] != ["mcp"]:
+        said.append(f"  {cfg} has a server named formvfx that formvfx did not write; left alone")
+    else:
+        said.append(f"  MCP server formvfx -> {cfg}")
+        if not dry:
+            _backup(cfg, dry)
+            data.setdefault("$schema", "https://opencode.ai/config.json")
+            data.setdefault("mcp", {}).setdefault("servers", {})["formvfx"] = entry
+            cfg.parent.mkdir(parents=True, exist_ok=True)
+            part = cfg.with_name(cfg.name + f".part-{os.getpid()}")
+            part.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+            os.replace(part, cfg)
+    _copy_skill(home / ".agents" / "skills" / SKILL, dry, said)
+
+
+CLIENTS = {"claude": install_claude, "codex": install_codex, "cursor": install_cursor, "antigravity": install_antigravity, "grok": install_grok, "opencode": install_opencode}
 
 
 def install(which: list[str] | None = None, dry: bool = False) -> list[str]:
@@ -194,7 +225,7 @@ def install(which: list[str] | None = None, dry: bool = False) -> list[str]:
         if w in CLIENTS:
             CLIENTS[w](home, dry, said)
         else:
-            said.append(f"unknown client {w} (claude, codex, cursor, antigravity or grok)")
+            said.append(f"unknown client {w} (claude, codex, cursor, antigravity, grok or opencode)")
     return said
 
 

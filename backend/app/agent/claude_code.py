@@ -28,7 +28,13 @@ INSTALL = "Claude Code is not installed on this computer. Install it from https:
 
 
 OTHERWISE = ""
-OVERRIDES = {"claude": ("FORMVFX_CLAUDE_BIN",), "codex": ("FORMVFX_CODEX_BIN",), "cursor": ("FORMVFX_CURSOR_BIN",), "antigravity": ("FORMVFX_ANTIGRAVITY_BIN",), "grok": ("FORMVFX_GROK_BIN",)}
+OVERRIDES = {"claude": ("FORMVFX_CLAUDE_BIN",), "codex": ("FORMVFX_CODEX_BIN",), "cursor": ("FORMVFX_CURSOR_BIN",), "antigravity": ("FORMVFX_ANTIGRAVITY_BIN",), "grok": ("FORMVFX_GROK_BIN",),
+             "opencode": ("FORMVFX_OPENCODE_BIN",), "ollama": ("FORMVFX_OLLAMA_BIN",)}
+agent_lookup.register("opencode", "OpenCode", ("opencode",), setting="opencodeBin", install="curl -fsSL https://opencode.ai/install | bash",
+                      install_windows="npm install -g opencode-ai", home=(".opencode/bin",), windows=("home:.opencode/bin",))
+agent_lookup.register("ollama", "Ollama", ("ollama",), setting="ollamaBin", install="curl -fsSL https://ollama.com/install.sh | sh",
+                      install_windows="irm https://ollama.com/install.ps1 | iex", windows=("local:Programs/Ollama",), mac_files=("Ollama.app/Contents/Resources/ollama",))
+agent_lookup.PROGRAMS["grok"]["title"] = "Grok Build"
 
 
 class NotInstalled(RuntimeError):

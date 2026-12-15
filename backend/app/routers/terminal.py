@@ -4,8 +4,10 @@ import json
 
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 
+from .. import providers
 from ..agent import claude_code, programs, terminals, workspace
 from ..core import window_key
+from ..engine import rpc as engine_rpc
 
 router = APIRouter(prefix="/api/terminal", tags=["terminal"])
 AGENTS = terminals.AGENTS
@@ -87,8 +89,12 @@ async def open_claude(request: Request) -> dict:
 async def launch(request: Request) -> dict:
     body = await _body(request)
     cols, rows = _size(body)
+    model = None
+    if body.get("agent") == "ollama":
+        stored = await engine_rpc.execute("prefs.get", {"key": "providers"}, "ui")
+        model = (providers.find(providers.normalised(stored), "ollama") or {}).get("model") or None
     try:
-        session = await _off(terminals.open_agent, str(body.get("agent") or ""), _base(request), cols, rows)
+        session = await _off(terminals.open_agent, str(body.get("agent") or ""), _base(request), cols, rows, model)
         return session.describe()
     except terminals.NotInstalled as e:
         raise HTTPException(400, str(e)) from e

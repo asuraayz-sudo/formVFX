@@ -122,8 +122,8 @@ function channel(id: string): DockChannel {
 }
 
 interface TermInfo { id: string; title: string; kind?: string; alive?: boolean }
-export type MoreKind = 'antigravity' | 'grok';
-const KINDS: (PtyKind | MoreKind)[] = ['shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'];
+export type MoreKind = 'antigravity' | 'grok' | 'opencode' | 'ollama';
+const KINDS: (PtyKind | MoreKind)[] = ['shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok', 'opencode', 'ollama'];
 type Told = DockProgramStatus & { finding?: string; said?: string };
 const told = (p: Told): DockProgramStatus => (p.finding !== undefined && p.finding !== 'runs' && typeof p.said === 'string' ? { ...p, note: p.said } : p);
 const record = (info: TermInfo): DockTerminal<MoreKind> => ({ id: info.id, title: info.title, alive: info.alive !== false, kind: KINDS.find((k) => k === info.kind) ?? 'shell' });
@@ -173,6 +173,9 @@ export function formvfxDock(deps: DockDeps): DockAdapter<MoreKind> {
       claudeCode: `Claude Code (Shift+${mod}+J)`,
       askPlaceholder: 'Ask Claude Code to change this project',
       chatPlaceholder: 'Ask Claude to change this project (Enter to send)',
+      grok: 'Grok Build',
+      tourInstalledBody: 'Claude Code is installed. The robot button here opens it; the first time, it may ask you to sign in. Codex, Cursor, Antigravity, Grok Build, OpenCode and Ollama each get a button of their own here when they are on this computer, and More agents installs any that are missing.',
+      tourReadyBody: 'Claude Code is installed and signed in. The robot button here opens it when you want it to take on a bigger job. Codex, Cursor, Antigravity, Grok Build, OpenCode and Ollama each get a button of their own here when they are on this computer, and More agents installs any that are missing.',
     },
     placement: {
       mode: 'own',
@@ -183,7 +186,7 @@ export function formvfxDock(deps: DockDeps): DockAdapter<MoreKind> {
     passKey: isDockKey,
     isDockChord: () => false,
     chordLabel: () => `${mod}+J`,
-    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok'] }),
+    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity', 'grok', 'opencode', 'ollama'] }),
     classes: { iconButton: 'cv-icon-btn', button: 'cv-btn', primaryButton: 'cv-btn-primary', input: 'cv-input', select: 'cv-input fx-select', note: 'cv-note' },
     t: (_key, english) => english,
     onTheme: (handler) => document.addEventListener('nm:ui-settings-changed', handler),
