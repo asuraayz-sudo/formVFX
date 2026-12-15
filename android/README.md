@@ -15,11 +15,18 @@ FormVFX on Android tablets, Samsung DeX, Chromebooks and other large-screen Andr
 
 The engine's data lives in the app's private storage (`files/Formvfx`), with the same folders as `~/Formvfx` on a computer; renders go to `files/Formvfx/Renders`, and the output name in the Render Queue shares a finished render.
 
+## Agents through Termux
+
+The Agent button lists Claude Code, Codex, OpenCode and Grok Build only when Termux reports them on its PATH, and starts them in a Termux session (`Termux.kt`, the suite's shared bridge). Without Termux, without the "Run commands in Termux environment" permission or without `allow-external-apps=true` in `~/.termux/termux.properties`, it shows those two steps instead. The Assistant panel works on Android with any provider from Preferences, Providers, an Ollama server on another computer included.
+
+## Programs inside the APK
+
+FFmpeg and ffprobe ship as separate programs in `jniLibs/arm64-v8a` (`libffmpeg.so`, `libffprobe.so`), because Android runs programs only from an app's native library folder. `setup/build_android` takes them from formai-binaries' `aarch64-linux-android` release and checks them against `backend/app/ffmpeg_record.py`; until that release exists the build stops, unless `FORMAI_ANDROID_ALLOW_MISSING_BINARIES=1`, and then movie formats say they are not in this build.
+
 ## What stays on the desktop
 
-- The agent dock's terminal programs (Claude Code, Codex, Cursor, Antigravity, Grok Build, OpenCode) and the MCP server for outside agents. The Assistant panel works on Android with any provider from Preferences, Providers, an Ollama server on another computer included.
+- Cursor, Antigravity and the MCP server for outside agents.
 - OpenFX plug-ins, which are desktop libraries.
-- Video and audio files until an Android FFmpeg is published in formai-binaries for `aarch64-linux-android`; the engine looks for it there with the same record format.
 
 ## Build
 

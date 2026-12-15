@@ -24,5 +24,5 @@ setup/build_android 0.82.0     # release-dist/formvfx-0.82.0-android-arm64.apk
 
 - The window decides layout from `data-form` (`desktop`, `tablet`, `phone`) and `data-form-keyboard` on the root, set before the first paint; change density through the control height tokens, never per panel.
 - Rendering: the engine renders through wgpu (Vulkan, then OpenGL ES) or its CPU renderer; the WebView needs neither WebGPU nor WebGL.
-- Desktop only: terminal agents in the dock (Android lists none), OpenFX plug-ins, the MCP server for outside agents. The Assistant panel with a provider works on Android.
-- FFmpeg: `backend/app/ffmpeg_fetch.py` knows `aarch64-linux-android`; the record has no entry for it until formai-binaries publishes one, and Android does not run programs from an app's writable storage, so where the Android FFmpeg lives is still open.
+- Agents: the Agent menu on Android lists only the agents `Termux.kt` (the suite's shared bridge, never edited apart from its package line) finds on Termux's PATH, or its two setup steps. Cursor, Antigravity, OpenFX plug-ins and the outside MCP server stay desktop only. The Assistant with a provider works on Android.
+- Programs: anything Android runs ships in `jniLibs/arm64-v8a/lib<name>.so` and starts from `nativeLibraryDir`; FFmpeg comes from formai-binaries at build time (`setup/android_binaries.py`, checked against the record), never downloaded at run time.

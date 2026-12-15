@@ -30,9 +30,13 @@ The window draws frames the engine renders, so the WebView needs neither WebGPU 
 
 A project opened from another app is copied into `Formvfx/Inbox` and handed to the window as `?open=` or `__formvfxOpen`. A finished render is shared through a FileProvider address limited to the app's `Formvfx` folder; the bridge checks the WebView is on the engine's origin and the path is inside that folder first.
 
-## 5. FFmpeg on Android · _v0.82.0 (backend/app/ffmpeg_fetch.py host_triple)
+## 5. FFmpeg on Android · _v0.82.0 (setup/android_binaries.py; formvfx_android._programs; AndroidManifest extractNativeLibs; app/build.gradle.kts jniLibs)
 
-The downloader knows `aarch64-linux-android` and reads the same record and address. Until formai-binaries publishes that triple the record has no entry for it and media import and export say so. Android 10 and newer refuse to run a program from an app's writable storage for apps that target API 29 or newer, so a downloaded FFmpeg cannot be started from `files/` as on a computer; the orchestrator decides where the Android FFmpeg lives (see the PR text).
+Android 10 and newer refuse to run a program from an app's writable storage for apps that target API 29 or newer, so the desktop's first-run download cannot work there (the orchestrator's C5 decision 1). `setup/android_binaries.py` fetches formai-binaries' `aarch64-linux-android` release at build time, checks every file against `backend/app/ffmpeg_record.py` and stages `libffmpeg.so` and `libffprobe.so` in `staged/jniLibs`; `extractNativeLibs="true"` and legacy packaging put them on disk in `nativeLibraryDir`, and `formvfx_android` points `FORMVFX_FFMPEG` and `FORMVFX_FFPROBE` at them. With no Android release the build stops unless `FORMAI_ANDROID_ALLOW_MISSING_BINARIES=1`; the engine's movie formats then say they are not in this Android build. The run-time downloader returns at once on Android. The release's LGPL text and notices go into the APK's notices with the source address.
+
+## 7. Termux · _v0.82.0 (Termux.kt, MainActivity Bridge.termuxState, termuxAllow, termuxStart; frontend ui/termux.ts, app.ts androidAgents)
+
+`Termux.kt` is the suite's shared bridge, copied unchanged from `/home/claude/sprint/shared/Termux.kt` except the package line. It asks Termux, in the background through `RUN_COMMAND` with a pending intent for the result, which of `claude`, `codex`, `opencode` and `grok` answer `command -v`; the Agent menu lists only those, and otherwise the two setup steps (the permission, which the first step requests, and `allow-external-apps`). A probe Termux does not answer within eight seconds counts as the second step missing. An agent starts in a Termux session with `FORMVFX_URL` set to the engine's address.
 
 ## 6. Signing and versions · _v0.82.0 (app/build.gradle.kts secret, signingConfigs, versionCode)
 

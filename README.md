@@ -106,7 +106,7 @@ On Linux and Windows FormVFX draws one titlebar: the menus, the project name, it
 
 ## Android
 
-FormVFX runs on Android 14 or newer (64-bit Arm): tablets, Samsung DeX, Chromebooks and phones. It is the same window and the same engine, with FormVFX's compositing engine built for Android; a wide window with a mouse gets the desktop layout, tablets and phones get touch-sized controls. The Assistant works there with any provider, an Ollama server on another computer included; the terminal agents, OpenFX plug-ins and the MCP server for outside agents stay on the desktop, and video and audio files wait for an Android FFmpeg in formai-binaries. Build it with `setup/build_android` (see [`android/README.md`](android/README.md)); the APK is `release-dist/formvfx-<version>-android-arm64.apk`.
+FormVFX runs on Android 14 or newer (64-bit Arm): tablets, Samsung DeX, Chromebooks and phones. It is the same window and the same engine, with FormVFX's compositing engine built for Android; a wide window with a mouse gets the desktop layout, tablets and phones get touch-sized controls. The Assistant works there with any provider, an Ollama server on another computer included, and Claude Code, Codex, OpenCode and Grok Build start in Termux when Termux has them. FFmpeg ships inside the APK from formai-binaries' Android build; Cursor, Antigravity, OpenFX plug-ins and the MCP server for outside agents stay on the desktop. Build it with `setup/build_android` (see [`android/README.md`](android/README.md)); the APK is `release-dist/formvfx-<version>-android-arm64.apk`.
 
 ## Extensions
 
