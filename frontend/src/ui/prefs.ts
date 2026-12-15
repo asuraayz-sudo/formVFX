@@ -24,6 +24,7 @@ interface PrefItem {
   command?: string;
   params?: Record<string, unknown>;
   models?: string;
+  steppers?: boolean;
 }
 
 interface PrefPage {
@@ -54,7 +55,7 @@ const KEY_PREFIX = 'formvfx.';
 const LANG_KEY = 'formvfx_lang';
 
 const TITLES: Record<string, string> = {
-  interface: 'Interface', general: 'General', startup: 'Startup & Repair', project: 'Project', composition: 'Composition', previews: 'Previews', appearance: 'Appearance',
+  interface: 'Interface', general: 'General', startup: 'Startup & Repair', project: 'Project', composition: 'Composition', previews: 'Previews', timeline: 'Timeline', appearance: 'Appearance',
   grids: 'Grids & Guides', labels: 'Labels', type: 'Type', import: 'Import', export: 'Export', audio: 'Audio', disk: 'Disk & Cache', memory: 'Memory & CPU',
   video: 'Video', '3d': '3D', scripting: 'Scripting & Expressions', plugins: 'Plug-ins', roto: 'Roto Paint', face: 'Face Tracking',
 };
@@ -66,7 +67,7 @@ const SECTIONS: Array<[string, string]> = [
 ];
 
 const SECTION_OF: Record<string, string> = {
-  general: 'General', startup: 'General', interface: 'Interface', appearance: 'Interface', composition: 'Composition', previews: 'Composition', type: 'Type',
+  general: 'General', startup: 'General', interface: 'Interface', appearance: 'Interface', composition: 'Composition', previews: 'Composition', timeline: 'Composition', type: 'Type',
   project: 'File Handling', import: 'File Handling', export: 'File Handling', disk: 'History & Cache', memory: 'Performance', video: 'Performance',
   grids: 'Guides & Grid', audio: 'Audio', '3d': '3D', roto: 'Roto Paint', face: 'Face Tracking', labels: 'Labels', scripting: 'Plugins', plugins: 'Plugins',
 };
@@ -405,6 +406,22 @@ export class Preferences {
       i.value = txt(v);
       i.addEventListener('change', () => this.set(key, Number(i.value)));
       ctl.appendChild(i);
+      if (item.steppers) {
+        i.dataset.automationId = `preferences.${key}`;
+        const steps = el(`<span class="fx-prefs-steps"><button class="cv-icon-btn" type="button" data-d="1" aria-label="Increase">${icon('chevronUp', 12)}</button><button class="cv-icon-btn" type="button" data-d="-1" aria-label="Decrease">${icon('chevronDown', 12)}</button></span>`);
+        for (const b of Array.from(steps.querySelectorAll<HTMLButtonElement>('button'))) {
+          b.addEventListener('click', (e) => {
+            e.preventDefault();
+            const lo = item.min ?? -Infinity;
+            const hi = item.max ?? Infinity;
+            const next = Math.min(hi, Math.max(lo, Math.round(Number(i.value) || 0) + Number(b.dataset.d)));
+            if (String(next) === i.value) return;
+            i.value = String(next);
+            this.set(key, next);
+          });
+        }
+        ctl.appendChild(steps);
+      }
       if (item.unit) ctl.appendChild(el(`<span class="fx-prefs-unit">${escapeHtml(item.unit)}</span>`));
       sync = (x) => setValue(i, txt(unwrap(x)));
     } else if (item.type === 'color') {
