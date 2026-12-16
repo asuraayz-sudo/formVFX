@@ -552,3 +552,10 @@ Living context for the engine service. Code carries almost no comments; the reas
 - Kind: feature. Logged: v0.82.0 · 2026-12-15. Issue #59, sprint contract C5. Refers to `formvfx_android.py` (new), `requirements_android.txt` (new), `app/ffmpeg_fetch.py` (`host_triple`, `start`). The shell is in `android/HASHOUT_LOG.md`.
 - `formvfx_android.start` sets the data folder, disables the engine autostart path (there is one process) and checks that `fvx_core` loads before serving, so a device where the compositing engine cannot load gets a plain message.
 - `host_triple` answers `aarch64-linux-android` on Android, and the download runs there by default. The record has no Android entry yet.
+
+## The FFmpeg record names ffmpeg-7.1.5-3, with the Android build (0.82.1)
+
+- Kind: fix. Logged: v0.82.1 · 2026-12-16. Refers to `app/ffmpeg_record.py` (`RELEASE`, `FILES["aarch64-linux-android"]`), `THIRD-PARTY-NOTICES.txt` (binary: ffmpeg), `setup/android_binaries.py`.
+- formai-binaries published `ffmpeg-7.1.5-3`: the four desktop builds of 7.1.5-2 byte for byte under new archive names, plus `aarch64-linux-android`. 7.1.5-2 had no Android build, so `setup/build_android` stopped at step 2b. `RELEASE` is now 7.1.5-3 and the nine Android files are pinned by hand from the published `ffmpeg-licence.json`; the desktop pins are unchanged. The record stays identical to formDAM's.
+- `ffmpeg_fetch.start` still returns at once on Android: the Android files are for `setup/android_binaries.py` at build time, never downloaded at run time. The shared install folder carries the release in its name, so a computer with `formcut-binaries/ffmpeg-7.1.5-2` downloads once more into `ffmpeg-7.1.5-3`.
+- Checked against the real release: `setup/android_binaries.py` exits 0, every file matches and `libffmpeg.so` and `libffprobe.so` land in jniLibs; `ffmpeg_fetch.fetch()` on Linux into a temporary data folder installs and runs `ffmpeg -version` (7.1.5); `setup/notices.py --check` passes.
