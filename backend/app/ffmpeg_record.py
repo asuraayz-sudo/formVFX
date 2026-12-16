@@ -1,4 +1,4 @@
-RELEASE = "7.1.5-2"
+RELEASE = "7.1.5-3"
 
 FILES = {
     "aarch64-apple-darwin": (
@@ -47,5 +47,16 @@ FILES = {
         ("lib-x86_64-pc-windows-msvc/avutil-59.dll", "2bd68edeb5507c40d32f36a784ae529b519d6996605ba2739e65e6131e576e1c"),
         ("lib-x86_64-pc-windows-msvc/swresample-5.dll", "5bfdf8dba05ca916b985ce07532c9f03e59f0777d1fd2d1cafe65dd88e5a0a06"),
         ("lib-x86_64-pc-windows-msvc/swscale-8.dll", "0231c1f6eedbdbdcf06a964c28d25d1a1f214f5860494901d52fa2fc2aa851f9"),
+    ),
+    "aarch64-linux-android": (
+        ("ffmpeg-aarch64-linux-android", "1571a71d7cfebaebf64fd755550a801835646967a784bf0f99fd89247432246f"),
+        ("ffprobe-aarch64-linux-android", "a2049e1c1d120009f4ad63dda5e3b3706ebff5c7e39e6397ccd56fa56463b7ac"),
+        ("lib-aarch64-linux-android/libavcodec.so", "1d54f3bc247ee34a8af08a7f38e5d4967800a0f0d34d11cf5c5af4304f3292b1"),
+        ("lib-aarch64-linux-android/libavdevice.so", "e5bf517ea35cd9d7c74500763f9645a289e57dfe1beea26499a9630b855e8d0b"),
+        ("lib-aarch64-linux-android/libavfilter.so", "ccc1f3415c1ae25aa700d3759b662e4833c300f1edb868c7327b97deaf7c60a5"),
+        ("lib-aarch64-linux-android/libavformat.so", "c27288f1b460736758a4f1febd24a6bb84dd44c97ad88c5cbdc62aa4a79b5aa3"),
+        ("lib-aarch64-linux-android/libavutil.so", "86fa225ece44a177e4ae3fb4a03073e7f5036d56838f44ed8af6b78ca55238ad"),
+        ("lib-aarch64-linux-android/libswresample.so", "64bcd5e99acad45a8d450f1c8cfb5dfbd559248a70a6ad8fe03a4df1e6c5cdb7"),
+        ("lib-aarch64-linux-android/libswscale.so", "1efce31b767165d54c22773aef09ad29fc557d575824a3fdde47b7327cd41d6b"),
     ),
 }

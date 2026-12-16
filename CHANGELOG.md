@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.82.1
+
+A small fix release.
+
+### Fixed
+
+- Android: FormVFX for Android now carries FFmpeg, so movies and audio files work on the device. Before, there was no Android FFmpeg to carry and the Android build stopped.
+
 ## 0.82.0
 
 Issues #57, #58 and #59.
