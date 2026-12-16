@@ -11,6 +11,12 @@ description: The formvfx desktop app and releases. Use for the Tauri 2 shell in 
 - `capabilities/default.json` grants `core:default` and `dialog:default` to the splash and main windows, with `remote.urls` `http://127.0.0.1:*` so the interface served by the sidecar can use native file dialogs (`ui/file-dialog.ts` detects `__TAURI_INTERNALS__`).
 - `tauri.conf.json`: identifier `ai.nodemode.formvfx`, the `.fvxproj` association (editor) and the `.ecproj` one for projects from earlier releases (viewer, opened as imports), bundle icons from `assets/formvfx_icon.png` (`tauri icon`), macOS hardened runtime with `entitlements.plist` (PyInstaller needs library validation off).
 
+## Titlebar and menus
+
+- Linux and Windows: the main window is built with `decorations(false)` and the interface draws one titlebar (`frontend/src/ui/titlebar.ts`): the app icon, the menu bar, the project name, the tools, minimise, maximise or restore and close; drag regions on its empty space, double-click maximises, resize edges on Linux.
+- Linux: Preferences, Interface, Window has "Use the desktop's titlebar", kept in `titlebar.json` in the app's config folder (`src-tauri/src/titlebar.rs`, `titlebar_get` and `titlebar_set`) and applied live with `set_decorations`; the menus then stay in the app's own row under the desktop's bar.
+- macOS: the traffic lights stay, the menus are only in the global menu bar (`ui/native-menu.ts`); no menu bar is drawn in any window, also when building the native menu fails.
+
 ## The sidecar
 
 `./formvfx freeze` (`setup/freeze_backend`, `.bat` twin) runs PyInstaller `--onefile` on `backend/formvfx_engine.py` with the built interface (`frontend_dist`), the agent templates (`agent_templates`), the skills (`skills`) and `--collect-all fvx_core`, copies it to `src-tauri/binaries/` with the host triple and runs `--selfcheck` (engine, command and effect counts, interface, skills). Freeze only a release build of the engine.

@@ -520,3 +520,35 @@ Living context for the engine service. Code carries almost no comments; the reas
 - Kind: feature. Logged: v0.65.0 · 2026-12-10. Refers to `src-tauri/src/ui_scale.rs` (new, the family's copy), `src-tauri/src/main.rs` (`mod ui_scale`, `invoke_handler`, the main window's `on_page_load`), `src-tauri/build.rs` (`APP_COMMANDS`), `src-tauri/capabilities/default.json`.
 - The scale is the web view's own zoom (`Webview::set_zoom`), so text stays sharp and each monitor's system scaling still applies on top. It is kept as `{"scale": n}` in `ui-scale.json` in the app's config folder, 0.5 to 2. The main window's `on_page_load` applies it on every load event, before its existing traffic-light placement, so a load or reload never paints at 100% first; the window is still concealed until `app_ready` as before.
 - `ui_scale_get` and `ui_scale_set(scale)` are app commands with `allow-ui-scale-get` and `allow-ui-scale-set`, and `core:webview:allow-set-webview-zoom` is in the capability.
+
+## The installed app is its own MCP launcher (0.82.0)
+
+- Kind: fix. Logged: v0.82.0 · 2026-12-15. Issue #57. Refers to `src-tauri/src/packaged.rs` (new), `src-tauri/src/main.rs` (`main`).
+- FormVFX 0.80.0's `form-app.json` said `agents.mcp.available: true` but named no program, and the installed `formvfx` program only opened windows, so `formportal app-mcp formvfx` had nothing to start. (The report's `grep protocolVersion` count of 0 is expected for a frozen engine: PyInstaller keeps the Python code compressed.) Now `formvfx mcp` and the command line verbs (`exec`, `batch`, `commands`, `describe`, `state`, `frame`, `render`, `extensions`, `extension`, `plugins`) are answered before any window or engine sidecar is started: the program hands over to `formvfx-engine --mcp` (or `--cli VERB`) beside it (`Contents/MacOS` on macOS, the same folder elsewhere, the AppImage's `usr/bin`), with `exec` on Unix and a hidden child on Windows, so stdin and stdout pass straight through.
+- The engine's `--mcp` relay finds the running app's engine through discovery, or starts a headless engine, as the checkout's `./formvfx mcp` does.
+- formcompiler writes `form-app.json`; for FormPortal to start it, its formvfx entry needs `agents.mcp` with `binary: "formvfx"` and `args: ["mcp"]` (FormPortal resolves the binary inside the install, the AppImage included).
+
+## FormPortal's folders, read the way FormPortal reads them (0.82.0)
+
+- Kind: fix. Logged: v0.82.0 · 2026-12-15. Issue #57, sprint contract C1. Refers to `app/formportal_paths.py` (new), `app/services/formext_host.py`.
+- `portal_root()`, `apps_folder(product)` (`app_folders[product]`, then `apps_folder`, then `<root>/apps`, blank values ignored) and `install_path(product, channel)` (from `installed.json`) are the same functions as FormPortal's `formportal_paths`; the extensions host reads the root through it.
+
+## Providers and the Assistant (0.82.0)
+
+- Kind: feature. Logged: v0.82.0 · 2026-12-15. Sprint contract C2. Refers to `app/providers.py` (new), `app/routers/assistant.py` (new), `app/main.py`.
+- The setting lives in the engine's preferences as `providers` and `assistant` (both kept on disk with the other preferences, `native/fvx-core` `diskcache::persisted`). `normalised` keeps the nine presets with fixed addresses (Ollama and LM Studio keep an address of your own, any address), drops unknown ids and adds missing presets, so an older or hand-edited value always reads.
+- Keys: the system keychain through `keyring` (service "FormVFX model providers", account `provider:<id>`); where no keychain backend exists (Android, some Linux desktops), keys go into `provider-keys.sealed` in the app's data folder, mode 0600: encrypt-then-MAC with standard-library parts only (an HMAC-SHA256 keystream and an HMAC-SHA256 tag), with keys derived by PBKDF2 (200,000 rounds) from a random 32-byte salt made once per install in `provider-keys.salt`, also 0600. It keeps a key out of a copied or synced file and survives restarts. On a desktop, someone who can read the whole data folder can still recover it; the row's note says the key is in FormVFX's encrypted key file. On Android the same file is sealed instead with AES-256-GCM under a key held in the Android Keystore (`android/.../Secrets.kt`, alias `formvfx-provider-keys`, reached from Python through Chaquopy's `jclass`), so the file alone never yields a key (contract C5). A key is sent only to the provider's own address, and only over https or to this computer.
+- Endpoints: Anthropic uses Messages; OpenCode (preset id `opencode-zen`, at `https://opencode.ai/inference/openai/v1` from OpenCode's current docs) picks `/responses` for `gpt-` models, `https://opencode.ai/inference/anthropic/v1/messages` for models its list (`https://opencode.ai/inference/v1/models`) marks as Anthropic-compatible, chat completions otherwise. A setting stored with the older `https://opencode.ai/zen/v1` keeps that address, which still answers, with `/models` and `/messages` under it; every other preset uses chat completions. The Assistant gives the model FormVFX's MCP tools as functions and runs each call through `tools.call` with the source `assistant`, at most 12 rounds per question; it is the window's own route, so the person's window key is its permission.
+
+## The agent dock: OpenCode, Ollama and Grok Build (0.82.0)
+
+- Kind: feature. Logged: v0.82.0 · 2026-12-15. Sprint contract C3. Refers to `app/agent/claude_code.py`, `app/agent/terminals.py` (`write_opencode`, `ollama_model`, `open_agent`), `app/agent/programs.py`, `app/agent/connect.py` (`install_opencode`), `app/routers/terminal.py`.
+- The shared finder `agent_lookup.py` is held to a recorded hash, so OpenCode and Ollama are added with its `register` and Grok's title is set from outside it.
+- An OpenCode tab runs in its own folder with `opencode.json` holding the `formvfx_tab` remote MCP entry; the token is not in the file but `{env:FORMVFX_AGENT_TOKEN}`, which OpenCode reads from the tab's environment, so the file holds no secret. The file and folder go when the tab closes.
+- An Ollama tab runs `ollama run` with the model chosen for Ollama in Providers, else the first installed model, else `ollama list` with a line on how to get one. When the program is missing but a server answers at the Ollama address, the dock row says to use it through Providers and the Assistant.
+
+## Android (0.82.0)
+
+- Kind: feature. Logged: v0.82.0 · 2026-12-15. Issue #59, sprint contract C5. Refers to `formvfx_android.py` (new), `requirements_android.txt` (new), `app/ffmpeg_fetch.py` (`host_triple`, `start`). The shell is in `android/HASHOUT_LOG.md`.
+- `formvfx_android.start` sets the data folder, disables the engine autostart path (there is one process) and checks that `fvx_core` loads before serving, so a device where the compositing engine cannot load gets a plain message.
+- `host_triple` answers `aarch64-linux-android` on Android, and the download runs there by default. The record has no Android entry yet.

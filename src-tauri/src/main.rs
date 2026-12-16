@@ -3,9 +3,11 @@
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 mod engine_start;
+mod packaged;
 mod reveal;
 #[cfg(target_os = "linux")]
 mod system_wayland;
+mod titlebar;
 mod traffic_lights;
 mod ui_scale;
 #[cfg(windows)]
@@ -135,6 +137,9 @@ fn project_argument() -> Option<String> {
 }
 
 fn main() {
+    if let Some(code) = packaged::command_line() {
+        std::process::exit(code);
+    }
     #[cfg(target_os = "linux")]
     system_wayland::use_system_wayland();
     reveal::mark_launch();
@@ -155,7 +160,7 @@ fn main() {
                 traffic_lights::place(window);
             }
         })
-        .invoke_handler(tauri::generate_handler![traffic_lights::set_window_title, reveal::app_ready, desktop_entry_status, desktop_entry_set, ui_scale::ui_scale_get, ui_scale::ui_scale_set])
+        .invoke_handler(tauri::generate_handler![traffic_lights::set_window_title, reveal::app_ready, desktop_entry_status, desktop_entry_set, ui_scale::ui_scale_get, ui_scale::ui_scale_set, titlebar::titlebar_get, titlebar::titlebar_set])
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -275,6 +280,7 @@ fn main() {
                             .inner_size(width, height)
                             .min_inner_size(MIN_LOGICAL.0, MIN_LOGICAL.1)
                             .center()
+                            .decorations(titlebar::decorated(&handle))
                             .disable_drag_drop_handler();
                         let origin = format!("http://127.0.0.1:{found}");
                         let builder = match &key {
@@ -283,6 +289,7 @@ fn main() {
                             )),
                             None => builder,
                         };
+                        let builder = builder.initialization_script(format!("window.__FORMVFX_TITLEBAR = {:?};", if titlebar::decorated(&handle) { "desktop" } else { "own" }));
                         #[cfg(target_os = "macos")]
                         let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
                         let builder = builder.on_page_load(|window, payload| {

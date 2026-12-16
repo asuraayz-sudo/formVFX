@@ -4,6 +4,10 @@ import { api } from '../engine/client';
 import type { ServerEvent } from '../engine/client';
 import { loadPrefValues } from '../engine/pref-values';
 import { AgentsPanel } from '../panels/agents';
+import { AssistantPanel } from '../ui/providers';
+import { WindowControls } from '../ui/titlebar';
+import { onAndroid } from '../ui/platform';
+import { termuxAllow, termuxStart, termuxState } from '../ui/termux';
 import { MotionSketchPanel, SmootherPanel, WigglerPanel } from '../panels/assistants';
 import { EffectControlsPanel } from '../panels/effect-controls';
 import { EffectsPresetsPanel } from '../panels/effects-presets';
@@ -141,6 +145,9 @@ class App {
       <footer class="cv-status fx-status"></footer>
     </div>`);
     appEl.appendChild(shell);
+    const controls = new WindowControls(q(shell, '.cv-titlebar'));
+    this.prefs.windowControls = controls;
+    void controls.start();
     if (document.documentElement.classList.contains('has-overlay-titlebar')) {
       for (const n of shell.querySelectorAll('.cv-titlebar, .cv-brand, .fx-menubar-host, .fx-doc-title, .fx-title-tools')) n.setAttribute('data-tauri-drag-region', '');
     }
@@ -163,8 +170,11 @@ class App {
           { label: 'Start Codex', run: () => void this.tdock.program('codex') },
           { label: 'Start Cursor', run: () => void this.tdock.program('cursor') },
           { label: 'Start Antigravity', run: () => void this.tdock.program('antigravity') },
-          { label: 'Start Grok', run: () => void this.tdock.program('grok') },
-          { label: 'Agents', run: () => this.dock.show('agents') },
+          { label: 'Start Grok Build', run: () => void this.tdock.program('grok') },
+          { label: 'Start OpenCode', run: () => void this.tdock.program('opencode') },
+          { label: 'Start Ollama', run: () => void this.tdock.program('ollama') },
+          { label: 'Agents', run: () => this.agentSetup() },
+          { label: 'Assistant', run: () => this.dock.show('assistant') },
           { label: 'Live Link', run: () => this.dock.show('dynamicLink') },
           { label: 'Generate with Comfy', run: () => this.dock.show('comfy') },
           { label: 'Command Palette...', shortcut: 'Cmd+K', run: () => void this.palette.open() },
@@ -197,7 +207,7 @@ class App {
       fail: (message) => toast(message, 'error'),
       claude: (prompt, resume) => void this.tdock.claude(prompt, resume),
       isOpen: () => this.tdock.isOpen(),
-      openSettings: () => this.dock.show('agents'),
+      openSettings: () => this.agentSetup(),
     }));
     this.tdock.onChange = () => this.dock.resized();
     this.tdock.onResize = () => this.dock.resized();
@@ -286,6 +296,22 @@ class App {
     if (name === 'Agent') void this.tdock.show('claude');
   }
 
+  private async androidAgents(r: DOMRect): Promise<void> {
+    const state = await termuxState();
+    const assistant: PopupEntry = { label: 'Assistant', run: () => { if (this.home?.isShown) this.home.dismiss(); this.dock.show('assistant'); } };
+    const found: PopupEntry[] = (state?.agents ?? []).map((a) => ({ label: `Start ${a.label} in Termux`, run: () => { if (!termuxStart(a.id)) toast(`Termux did not start ${a.label}`, 'error'); } }));
+    const steps: PopupEntry[] = found.length || !state ? [] : [
+      { label: state.installed ? `1. ${state.steps[0] ?? 'Allow running commands in Termux'}` : 'Install Termux to run Claude Code, Codex, OpenCode or Grok Build on this device', run: () => void termuxAllow().then((s) => toast(s?.note || (s?.agents.length ? 'Termux is ready' : 'Termux found no agent on its PATH'))) },
+      { label: `2. ${state.steps[1] ?? 'Set allow-external-apps=true in ~/.termux/termux.properties'}`, run: () => toast(state.steps[1] ?? state.note) },
+    ];
+    contextMenu(r.left, r.bottom + 4, [...found, ...steps, ...(found.length || steps.length ? ['-' as const] : []), assistant, { label: 'Agent Activity and Setup', run: () => this.agentSetup() }]);
+  }
+
+  private agentSetup(): void {
+    if (this.home?.isShown) this.home.dismiss();
+    this.dock.show('agents');
+  }
+
   private agentContext(): string {
     const st = ctx.store.state;
     if (!st) return '';
@@ -330,6 +356,7 @@ class App {
     this.dock.register('dynamicLink', 'Live Link', () => new DynamicLinkPanel(ctx));
     this.dock.register('comfy', 'Generate with Comfy', () => new ComfyPanel(ctx));
     this.dock.register('agents', 'Agents', () => new AgentsPanel(ctx));
+    this.dock.register('assistant', 'Assistant', () => new AssistantPanel(() => void this.prefs.open('providers')));
     this.dock.register('extensions', 'Extensions', () => (this.extPanel = new ExtensionsPanel(ctx, this.formext)));
     this.dock.register('flowchart', 'Flowchart', () => new FlowchartPanel(ctx));
     this.dock.register('recipeEditor', 'Recipe Editor', () => new RecipeEditorPanel(ctx));
@@ -351,7 +378,8 @@ class App {
         if (t === 'redo') void ctx.run('edit.redo', {}, true);
         if (t === 'palette') void this.palette.open();
         if (t === 'settings') void this.prefs.open();
-        if (t === 'agent') {
+        if (t === 'agent' && onAndroid()) void this.androidAgents(b.getBoundingClientRect());
+        else if (t === 'agent') {
           const r = b.getBoundingClientRect();
           contextMenu(r.left, r.bottom + 4, [
             { label: 'Open Terminal', shortcut: 'Cmd+J', run: () => void this.tdock.show('shell') },
@@ -360,10 +388,13 @@ class App {
             { label: 'Start Codex', run: () => void this.tdock.program('codex') },
             { label: 'Start Cursor', run: () => void this.tdock.program('cursor') },
             { label: 'Start Antigravity', run: () => void this.tdock.program('antigravity') },
-            { label: 'Start Grok', run: () => void this.tdock.program('grok') },
+            { label: 'Start Grok Build', run: () => void this.tdock.program('grok') },
+            { label: 'Start OpenCode', run: () => void this.tdock.program('opencode') },
+            { label: 'Start Ollama', run: () => void this.tdock.program('ollama') },
+            { label: 'Assistant', run: () => { if (this.home?.isShown) this.home.dismiss(); this.dock.show('assistant'); } },
             '-',
-            { label: 'Agent Workspace Layout', run: () => this.workspace('Agent') },
-            { label: 'Agent Activity and Setup', run: () => this.dock.show('agents') },
+            { label: 'Agent Workspace Layout', run: () => { if (this.home?.isShown) this.home.dismiss(); this.workspace('Agent'); } },
+            { label: 'Agent Activity and Setup', run: () => this.agentSetup() },
           ]);
         }
       });

@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import json
-import os
 import re
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from ..formportal_paths import portal_root
 
 API = "1"
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,63}$")
@@ -35,22 +35,6 @@ TYPES = {
     ".woff2": "font/woff2",
 }
 PERMISSIONS = {"document", "files-read", "files-write", "network", "models", "native-code"}
-
-
-def portal_root() -> Path:
-    env = os.environ.get("FORMPORTAL_ROOT", "").strip()
-    if env:
-        return Path(env)
-    home = Path.home()
-    if sys.platform == "darwin":
-        support = home / "Library" / "Application Support"
-        new, old = support / "studio.formai.portal", support / "dev.formai.portal"
-        return old if old.is_dir() and not new.exists() else new
-    if os.name == "nt":
-        base = os.environ.get("LOCALAPPDATA")
-        return (Path(base) if base else home / "AppData" / "Local") / "FormPortal"
-    base = os.environ.get("XDG_DATA_HOME")
-    return (Path(base) if base else home / ".local" / "share") / "formportal"
 
 
 def version_tuple(v: str) -> tuple[int, ...]:

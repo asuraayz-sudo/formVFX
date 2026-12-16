@@ -23,9 +23,10 @@ from . import claude_code, consent, workspace
 
 POSIX = os.name == "posix"
 SCROLLBACK = 256 * 1024
-AGENTS = {"claude": "claude", "codex": "codex", "cursor": "cursor-agent", "antigravity": "agy", "grok": "grok"}
-TITLES = {"claude": "Claude Code", "codex": "Codex", "cursor": "Cursor", "antigravity": "Antigravity", "grok": "Grok"}
+AGENTS = {"claude": "claude", "codex": "codex", "cursor": "cursor-agent", "antigravity": "agy", "grok": "grok", "opencode": "opencode", "ollama": "ollama"}
+TITLES = {"claude": "Claude Code", "codex": "Codex", "cursor": "Cursor", "antigravity": "Antigravity", "grok": "Grok Build", "opencode": "OpenCode", "ollama": "Ollama"}
 TAB_FILES = {"antigravity": (".agents", "mcp_config.json"), "grok": (".mcp.json",)}
+OPENCODE_FILE = "opencode.json"
 TAB_ROOT = "agent-tabs"
 TAB_GUIDE = "AGENTS.md"
 TAB_HEADER = "x-formvfx-agent-token"
@@ -494,7 +495,32 @@ def remove_tab_entry(folder: Path, token: str, kind: str = "antigravity") -> Non
         return
 
 
-def open_agent(kind: str, base_url: str, cols: int, rows: int) -> Session:
+def write_opencode(folder: Path, base_url: str) -> None:
+    headers = {TAB_HEADER: "{env:FORMVFX_AGENT_TOKEN}", "x-formvfx-source": "mcp:OpenCode in formvfx"}
+    entry = {"type": "remote", "url": base_url.rstrip("/") + "/mcp", "headers": headers, "oauth": False}
+    _tab_replace(folder / OPENCODE_FILE, {"$schema": "https://opencode.ai/config.json", "mcp": {"servers": {claude_code.TAB_ENTRY: entry}}})
+
+
+def drop_opencode(folder: Path, guide: Path) -> None:
+    with contextlib.suppress(OSError):
+        (folder / OPENCODE_FILE).unlink()
+    with contextlib.suppress(OSError):
+        if (folder / TAB_GUIDE).read_bytes() == guide.read_bytes():
+            (folder / TAB_GUIDE).unlink()
+    with contextlib.suppress(OSError):
+        folder.rmdir()
+
+
+def ollama_model(path: str) -> str | None:
+    try:
+        out = subprocess.run([path, "list"], capture_output=True, text=True, timeout=15, env=claude_code.child_env(dict(os.environ), path))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    rows = [line.split()[0] for line in (out.stdout or "").splitlines()[1:] if line.strip()]
+    return rows[0] if rows else None
+
+
+def open_agent(kind: str, base_url: str, cols: int, rows: int, model: str | None = None) -> Session:
     binary = AGENTS.get(kind)
     if kind == "claude" or binary is None:
         raise ValueError(f"No agent called {kind}")
@@ -502,6 +528,11 @@ def open_agent(kind: str, base_url: str, cols: int, rows: int) -> Session:
         path = claude_code.usable(kind)
     except claude_code.NotInstalled as e:
         raise NotInstalled(str(e)) from e
+    if kind == "ollama":
+        chosen = model or ollama_model(path)
+        argv = claude_code._wrap([path, "run", chosen] if chosen else [path, "list"])
+        banner = "" if chosen else "Ollama has no model on this computer yet: run ollama pull and a model name in a terminal, then open Ollama again.\r\n"
+        return open_session(kind, argv, environment(base_url), cols, rows, cwd=str(Path.home()), banner=banner)
     argv = claude_code._wrap([path])
     agent = consent.issue()
     env = claude_code.child_env(environment(base_url), path)
@@ -509,18 +540,21 @@ def open_agent(kind: str, base_url: str, cols: int, rows: int) -> Session:
     guide = workspace.root() / TAB_GUIDE
     folder = None
     try:
-        if kind in TAB_FILES:
+        if kind in TAB_FILES or kind == "opencode":
             folder = tab_folder(guide, kind)
-            write_tab_entry(folder, base_url, agent, kind)
+            if kind == "opencode":
+                write_opencode(folder, base_url)
+            else:
+                write_tab_entry(folder, base_url, agent, kind)
         session = open_session(kind, argv, env, cols, rows, cwd=str(folder) if folder else None)
     except BaseException:
         consent.revoke(agent)
         if folder is not None:
-            drop_tab_folder(folder, agent, guide, kind)
+            drop_opencode(folder, guide) if kind == "opencode" else drop_tab_folder(folder, agent, guide, kind)
         raise
     session.on_close.append(lambda: consent.revoke(agent))
     if folder is not None:
-        session.on_close.append(lambda: drop_tab_folder(folder, agent, guide, kind))
+        session.on_close.append(lambda: drop_opencode(folder, guide) if kind == "opencode" else drop_tab_folder(folder, agent, guide, kind))
     return session
 
 

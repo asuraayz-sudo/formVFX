@@ -121,7 +121,8 @@ class Pane {
     const y = (r.height - 28 - dh) / 2 + 2;
     g.imageSmoothingQuality = 'high';
     g.drawImage(b, x, y, dw, dh);
-    g.strokeStyle = 'rgba(0,0,0,0.6)';
+    g.strokeStyle = getComputedStyle(this.el).getPropertyValue('--border-light').trim() || '#34333a';
+    g.lineWidth = 1;
     g.strokeRect(x - 0.5, y - 0.5, dw + 1, dh + 1);
   }
 }

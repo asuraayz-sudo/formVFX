@@ -7,6 +7,7 @@ import threading
 import time
 from pathlib import Path
 
+from .. import providers
 from . import agent_lookup, claude_code, terminals
 
 INSTALL = {kind: agent_lookup.install(kind) for kind in terminals.AGENTS}
@@ -74,6 +75,12 @@ def status(fresh: bool = False) -> dict:
             "install": INSTALL[kind],
             "program": binary,
             "title": terminals.TITLES[kind],
+            "label": terminals.TITLES[kind],
         }
+    ollama = out.get("ollama")
+    if ollama and not ollama.get("installed"):
+        server = providers.preset("ollama")
+        if server and providers.answers({"id": "ollama", "kind": "preset", "name": "Ollama", "base_url": server.base_url}):
+            ollama["note"] = ollama["said"] = f"An Ollama server answers at {server.base_url}; choose Ollama in Preferences, Providers to use its models in the Assistant panel."
     _cache.update(at=now, value=out)
     return out

@@ -4,6 +4,8 @@ import { confirmAction, Dialog } from './dialogs';
 import { entryKnown, setEntry } from './desktop-entry';
 import { el, escapeHtml, q, setChecked, setClass, setHidden, setText, setValue } from './dom';
 import { homePref, setHomePref } from './home';
+import { ProvidersGroup } from './providers';
+import { titlebarState, type WindowControls } from './titlebar';
 import { icon } from './icons';
 import { OFFERED, readChoice, setAccent, setIntensity, setTheme, STORAGE_KEY } from './themes';
 import { isLang, language, languages, setLanguage } from './i18n';
@@ -24,6 +26,7 @@ interface PrefItem {
   command?: string;
   params?: Record<string, unknown>;
   models?: string;
+  steppers?: boolean;
 }
 
 interface PrefPage {
@@ -54,7 +57,7 @@ const KEY_PREFIX = 'formvfx.';
 const LANG_KEY = 'formvfx_lang';
 
 const TITLES: Record<string, string> = {
-  interface: 'Interface', general: 'General', startup: 'Startup & Repair', project: 'Project', composition: 'Composition', previews: 'Previews', appearance: 'Appearance',
+  interface: 'Interface', general: 'General', startup: 'Startup & Repair', project: 'Project', composition: 'Composition', previews: 'Previews', timeline: 'Timeline', appearance: 'Appearance',
   grids: 'Grids & Guides', labels: 'Labels', type: 'Type', import: 'Import', export: 'Export', audio: 'Audio', disk: 'Disk & Cache', memory: 'Memory & CPU',
   video: 'Video', '3d': '3D', scripting: 'Scripting & Expressions', plugins: 'Plug-ins', roto: 'Roto Paint', face: 'Face Tracking',
 };
@@ -62,13 +65,13 @@ const TITLES: Record<string, string> = {
 const SECTIONS: Array<[string, string]> = [
   ['General', 'pfGeneral'], ['Interface', 'pfInterface'], ['Composition', 'pfComposition'], ['Type', 'pfType'], ['File Handling', 'pfFile'],
   ['History & Cache', 'pfHistory'], ['Performance', 'pfPerformance'], ['Guides & Grid', 'pfGuides'], ['Audio', 'pfAudio'], ['3D', 'pfCube'],
-  ['Roto Paint', 'pfRoto'], ['Face Tracking', 'pfFace'], ['Labels', 'pfLabel'], ['Plugins', 'pfPlugins'],
+  ['Roto Paint', 'pfRoto'], ['Face Tracking', 'pfFace'], ['Labels', 'pfLabel'], ['Plugins', 'pfPlugins'], ['Providers', 'link'],
 ];
 
 const SECTION_OF: Record<string, string> = {
-  general: 'General', startup: 'General', interface: 'Interface', appearance: 'Interface', composition: 'Composition', previews: 'Composition', type: 'Type',
+  general: 'General', startup: 'General', interface: 'Interface', appearance: 'Interface', composition: 'Composition', previews: 'Composition', timeline: 'Composition', type: 'Type',
   project: 'File Handling', import: 'File Handling', export: 'File Handling', disk: 'History & Cache', memory: 'Performance', video: 'Performance',
-  grids: 'Guides & Grid', audio: 'Audio', '3d': '3D', roto: 'Roto Paint', face: 'Face Tracking', labels: 'Labels', scripting: 'Plugins', plugins: 'Plugins',
+  grids: 'Guides & Grid', audio: 'Audio', '3d': '3D', roto: 'Roto Paint', face: 'Face Tracking', labels: 'Labels', scripting: 'Plugins', plugins: 'Plugins', providers: 'Providers',
 };
 
 const slug = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -91,6 +94,8 @@ export class Preferences {
   private perfUpdate: ((v: Perf) => void) | null = null;
   private syncInterface: (() => void) | null = null;
   private loadSeq = 0;
+  private readonly providers = new ProvidersGroup();
+  windowControls: WindowControls | null = null;
 
   constructor(private readonly ctx: Ctx) {}
 
@@ -102,6 +107,7 @@ export class Preferences {
     this.markSection(this.current || 'General');
     this.queueWire();
     this.syncInterface?.();
+    void this.providers.load();
     await this.load();
     if (page !== 'general') this.showSection(target, 'auto');
   }
@@ -115,6 +121,9 @@ export class Preferences {
     for (const [name, ic] of SECTIONS) this.addSection(name, ic);
     this.fillGeneral();
     this.fillInterface();
+    const providers = this.groupEl('Language Model Providers');
+    q(providers, '.fx-prefs-rows').replaceWith(this.providers.el);
+    (this.bodies.get('Providers') as HTMLElement).appendChild(providers);
     d.button('Done', 'primary', () => d.close());
     this.dialog = d;
     this.buildShell(d);
@@ -286,6 +295,7 @@ export class Preferences {
     for (const p of pages) have.add(SECTION_OF[p.id] ?? 'General');
     have.add('General');
     have.add('Interface');
+    have.add('Providers');
     for (const [name, sec] of this.sections) {
       setHidden(sec, !have.has(name));
       setHidden(this.tabs.get(name) as HTMLElement, !have.has(name));
@@ -405,6 +415,22 @@ export class Preferences {
       i.value = txt(v);
       i.addEventListener('change', () => this.set(key, Number(i.value)));
       ctl.appendChild(i);
+      if (item.steppers) {
+        i.dataset.automationId = `preferences.${key}`;
+        const steps = el(`<span class="fx-prefs-steps"><button class="cv-icon-btn" type="button" data-d="1" aria-label="Increase">${icon('chevronUp', 12)}</button><button class="cv-icon-btn" type="button" data-d="-1" aria-label="Decrease">${icon('chevronDown', 12)}</button></span>`);
+        for (const b of Array.from(steps.querySelectorAll<HTMLButtonElement>('button'))) {
+          b.addEventListener('click', (e) => {
+            e.preventDefault();
+            const lo = item.min ?? -Infinity;
+            const hi = item.max ?? Infinity;
+            const next = Math.min(hi, Math.max(lo, Math.round(Number(i.value) || 0) + Number(b.dataset.d)));
+            if (String(next) === i.value) return;
+            i.value = String(next);
+            this.set(key, next);
+          });
+        }
+        ctl.appendChild(steps);
+      }
       if (item.unit) ctl.appendChild(el(`<span class="fx-prefs-unit">${escapeHtml(item.unit)}</span>`));
       sync = (x) => setValue(i, txt(unwrap(x)));
     } else if (item.type === 'color') {
@@ -524,6 +550,17 @@ export class Preferences {
     showScale();
     q(size, '.fx-prefs-rows').append(presets, custom);
     body.append(lang, theme, size);
+    const bar = titlebarState();
+    if (bar?.setting && this.windowControls) {
+      const controls = this.windowControls;
+      const win = this.groupEl('Window');
+      const row = el<HTMLLabelElement>('<label class="fx-prefs-row"><span class="fx-prefs-label">Use the desktop\'s titlebar</span><span class="fx-prefs-ctl"><input type="checkbox" class="fx-check" data-automation-id="preferences.desktopTitlebar"></span></label>');
+      const box = q<HTMLInputElement>(row, 'input');
+      box.checked = bar.desktop;
+      box.addEventListener('change', () => void controls.useDesktopTitlebar(box.checked).then((s) => setChecked(box, s?.desktop ?? box.checked)));
+      q(win, '.fx-prefs-rows').append(row, el('<p class="fx-note fx-prefs-note">On, the desktop draws the window\'s titlebar and FormVFX\'s menus sit in a row of their own under it. Off, FormVFX draws one titlebar with its menus, the project name and the window buttons.</p>'));
+      body.append(win);
+    }
     this.syncInterface = () => {
       showScale();
       const c = readChoice();

@@ -25,6 +25,8 @@ log = logging.getLogger(__name__)
 
 def host_triple() -> str:
     arch = "aarch64" if platform.machine().lower() in ("arm64", "aarch64") else "x86_64"
+    if sys.platform == "android" or hasattr(sys, "getandroidapilevel"):
+        return f"{arch}-linux-android"
     if sys.platform == "darwin":
         return f"{arch}-apple-darwin"
     if os.name == "nt":
@@ -165,7 +167,7 @@ def _run() -> None:
 
 
 def start() -> None:
-    if prefer() or shutil.which("ffmpeg"):
+    if host_triple().endswith("-linux-android") or prefer() or shutil.which("ffmpeg"):
         return
     if os.environ.get("FORM_FFMPEG_AUTO", "1" if getattr(sys, "frozen", False) else "0") == "0":
         return

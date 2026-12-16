@@ -27,6 +27,8 @@ const TOOL_KEYS: Record<string, ToolId[]> = {
 };
 
 const REVEAL = new Set(['P', 'S', 'R', 'T', 'A', 'E', 'M', 'F', 'L', 'U']);
+const PLAYHEAD_PANELS = new Set(['timeline', 'composition', 'footage', 'layer']);
+const PLAYHEAD_COMMANDS = new Set(['time.previousFrame', 'time.nextFrame', 'time.back10', 'time.forward10', 'time.workAreaStart', 'time.workAreaEnd', 'time.previousLayerKey', 'time.nextLayerKey']);
 const NUMPAD: Record<string, string> = { Multiply: '*', Add: '+', Subtract: '-', Decimal: '.', Divide: '/' };
 
 export function comboOf(e: KeyboardEvent): string {
@@ -91,6 +93,8 @@ export class Keys {
     const combo = comboOf(e);
     if (!combo) return;
     if (this.nativeOwned?.has(combo)) return;
+    const bound = this.table.get(combo);
+    if (bound && PLAYHEAD_COMMANDS.has(bound.command) && !PLAYHEAD_PANELS.has(this.handlers?.focused() ?? '')) return;
     const now = performance.now();
     const double = this.last.combo === combo && now - this.last.at < 350;
     this.last = { combo, at: now };

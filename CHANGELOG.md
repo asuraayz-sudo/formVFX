@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.82.0
+
+Issues #57, #58 and #59.
+
+### Added
+
+- **FormVFX for Android** on Android 14 or newer (64-bit Arm): tablets, Samsung DeX, Chromebooks and phones. The same window and the same engine, with FormVFX's compositing engine built for Android. A wide window with a mouse gets the desktop layout; tablets and phones get touch-sized controls. A finished render's name in the Render Queue shares the file. FFmpeg ships inside the app. Claude Code, Codex, OpenCode and Grok Build start in Termux when Termux has them; the Agent button lists only those it finds, or the two steps to set Termux up. Built with `setup/build_android`.
+- **Playhead keys** with the Timeline or the Composition viewer focused: Left and Right move one frame, Shift with them jumps 10 frames, Home and End go to the start and end of the work area, Page Up and Page Down go to the previous and next keyframe of the selected layers (every layer when none is selected).
+- **Shift + Arrow Jump** in Settings, Composition, Timeline: the number of frames Shift moves, with up and down steppers beside the field (at least 1).
+- **Providers** in Settings: OpenCode, OpenCode Go, Anthropic, OpenAI, xAI, Google, OpenRouter, Ollama, LM Studio and your own OpenAI-compatible address, each with its model and key. Keys stay in the system keychain, or on a device without one (Android, some Linux desktops) in an encrypted key file in FormVFX's data folder that only your account can read.
+- **Assistant panel** (Window, Assistant): ask the chosen model to change the project; it works through FormVFX's own commands, one undo step each. It is off until you turn it on in Settings, Providers.
+- **OpenCode and Ollama** in the agent dock and the Agent menu. OpenCode opens connected to FormVFX; Ollama opens your chosen local model. Agents, Set up OpenCode connects OpenCode for your account.
+- **FormVFX's own titlebar on Linux and Windows**: the menus, the project name, the tools and the minimise, maximise and close buttons in one row. On Linux, Settings, Interface, Window, Use the desktop's titlebar brings the desktop's bar back.
+
+### Changed
+
+- Grok is now called Grok Build in the dock, the menus and the setup list.
+- Page Up and Page Down now go to the previous and next keyframe instead of stepping one frame (Left and Right step frames), and Home and End go to the start and end of the work area instead of the composition; Go to Start and Go to End stay in the command search. The keyboard shortcut editor shows the new keys.
+- On Android the menu row shows on every device size, touch-sized on tablets and phones.
+- On macOS the menus are only in the menu bar at the top of the screen, also when that menu bar cannot be built.
+
+### Fixed
+
+- The installed FormVFX had no MCP server for agents FormPortal connects: `formportal app-mcp formvfx` found nothing to start. The installed app now answers `formvfx mcp` with no window.
+- Agent Activity and Setup in the Agent menu did nothing from the Start screen. It now closes the Start screen and opens the Agents panel; Agent Workspace Layout does the same.
+- FormVFX reads FormPortal's own setting for where apps are kept, so extensions and installs in a custom apps folder are found.
+- The Keyframe Inspector beside the Graph Editor was cut off and the mouse wheel did not scroll it. Its settings now scroll under the selection line, with the wheel too.
+- Left, Right, Home, End, Page Up and Page Down did not move the playhead in the Timeline.
+- A black composition was invisible on the viewer's black background with Transparency Grid off. The composition's edge now always shows as a thin outline.
+
 ## 0.81.0
 
 Issue #55.

@@ -41,10 +41,10 @@ def stand_ins(tmp_path, monkeypatch):
 @pytest.mark.skipif(os.name == "nt", reason="the stand-ins are shell scripts")
 def test_one_call_says_which_agent_programs_are_found(client, programs, stand_ins):
     found = client.get("/api/terminal/agents").json()
-    assert set(found) == {"claude", "codex", "cursor", "antigravity", "grok"}
+    assert set(found) == {"claude", "codex", "cursor", "antigravity", "grok", "opencode", "ollama"}
     where = str(stand_ins / "claude")
     assert found["claude"] == {"installed": True, "version": "9.9.9", "signedIn": True, "install": programs.INSTALL["claude"],
-                               "path": where, "program": "claude", "title": "Claude Code", "finding": "runs", "how": "path",
+                               "path": where, "program": "claude", "title": "Claude Code", "label": "Claude Code", "finding": "runs", "how": "path",
                                "looked": [], "error": "", "said": f"Claude Code is at {where} (the engine's PATH)."}
     assert found["codex"]["installed"] is True and found["codex"]["version"] == "0.1" and found["codex"]["signedIn"] is None
     assert found["cursor"]["path"] == str(stand_ins / "cursor-agent") and found["cursor"]["program"] == "cursor-agent"
@@ -97,4 +97,4 @@ def test_connecting_antigravity_writes_one_entry_and_keeps_the_rest(tmp_path, mo
     cfg.write_text(json.dumps(now), encoding="utf-8")
     assert connect.install(["antigravity"])[1].endswith("has a server named formvfx that formvfx did not write; left alone")
     assert json.loads(cfg.read_text(encoding="utf-8"))["mcpServers"]["formvfx"] == {"command": "/elsewhere/tool", "args": ["serve"]}
-    assert connect.install(["nope"]) == ["unknown client nope (claude, codex, cursor, antigravity or grok)"]
+    assert connect.install(["nope"]) == ["unknown client nope (claude, codex, cursor, antigravity, grok or opencode)"]

@@ -1,0 +1,87 @@
+#!/bin/bash
+# Builds FormVFX for Android, from the repository root:
+#
+#   setup/build_android [VERSION]    ->  release-dist/formvfx-VERSION-android-arm64.apk
+#
+# The app is the same window and the same engine as the desktop app: Chaquopy runs the engine's Python inside the app
+# on 127.0.0.1 with FormVFX's own compositing engine (native/fvx-core) built for aarch64-linux-android, and an Android
+# WebView shows the window. VERSION defaults to the one in src-tauri/tauri.conf.json.
+#
+# The caller provides: Java 17 or newer, the Android SDK (ANDROID_SDK_ROOT or ANDROID_HOME, with sdkmanager on PATH or
+# under cmdline-tools/latest/bin), Node 22 with npm, Python 3.13 as python3.13 (Chaquopy's build Python must match the
+# app's), and Rust with the aarch64-linux-android target. The NDK is installed here unless NDK_HOME already names one.
+#
+# The APK is signed with the release key when FORMAI_ANDROID_KEYSTORE (a path), FORMAI_ANDROID_KEYSTORE_PASSWORD,
+# FORMAI_ANDROID_KEY_ALIAS and FORMAI_ANDROID_KEY_PASSWORD are set (FORMVFX_ANDROID_* and FORMPDF_ANDROID_* are read
+# too), and with Android's debug key otherwise.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+VERSION="${1:-$(python3 -c 'import json; print(json.load(open("src-tauri/tauri.conf.json"))["version"])')}"
+NDK_VERSION="28.2.13676358"
+STAGE="$ROOT/android/staged"
+SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+
+say() { printf '== %s\n' "$*"; }
+fail() { printf 'STOP: %s\n' "$*" >&2; exit 1; }
+
+[ -n "$SDK" ] && [ -d "$SDK" ] || fail "set ANDROID_SDK_ROOT (or ANDROID_HOME) to the Android SDK"
+command -v python3.13 >/dev/null || fail "python3.13 is not on PATH; Chaquopy builds with the same Python version as the app"
+command -v npm >/dev/null || fail "npm is not on PATH"
+command -v cargo >/dev/null || fail "cargo is not on PATH"
+rustup target list --installed 2>/dev/null | grep -qx aarch64-linux-android || rustup target add aarch64-linux-android
+
+if [ -z "${NDK_HOME:-}" ]; then
+  manager="$(command -v sdkmanager || echo "$SDK/cmdline-tools/latest/bin/sdkmanager")"
+  [ -x "$manager" ] || fail "no sdkmanager to install the NDK with; set NDK_HOME to an NDK instead"
+  if [ ! -d "$SDK/ndk/$NDK_VERSION" ]; then
+    (yes || true) | "$manager" --sdk_root="$SDK" --install "ndk;$NDK_VERSION" | grep -v '^\[' || true
+  fi
+  NDK_HOME="$SDK/ndk/$NDK_VERSION"
+  [ -d "$NDK_HOME/toolchains/llvm/prebuilt" ] || fail "NDK $NDK_VERSION did not install into $NDK_HOME (sdkmanager's lines above say why)"
+fi
+
+say "1 of 5: the window (frontend)"
+( cd frontend && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && npm run build )
+
+say "2 of 5: the compositing engine and the wheels no index publishes, for aarch64-linux-android"
+rm -rf "$STAGE/python" "$STAGE/site"
+mkdir -p "$STAGE/wheels" "$STAGE/python"
+[ -d "$STAGE/venv" ] || python3.13 -m venv "$STAGE/venv"
+"$STAGE/venv/bin/python" -m pip install -q --upgrade pip
+"$STAGE/venv/bin/python" -m pip install -q maturin==1.16.0
+PATH="$STAGE/venv/bin:$PATH" "$STAGE/venv/bin/python" setup/android_wheels.py --ndk "$NDK_HOME" --out "$STAGE/wheels"
+
+say "2b: the programs the app runs, from formai-binaries' aarch64-linux-android release"
+rm -rf "$STAGE/jniLibs" "$STAGE/ffmpeg"
+"$STAGE/venv/bin/python" setup/android_binaries.py --jnilibs "$STAGE/jniLibs" --texts "$STAGE/ffmpeg" \
+  || fail "formai-binaries has no aarch64-linux-android release of FFmpeg yet; publish it first, or set FORMAI_ANDROID_ALLOW_MISSING_BINARIES=1 to build without it"
+
+say "3 of 5: the engine, the window and the Python client, staged for Chaquopy"
+tar -C backend --exclude='__pycache__' --exclude='*.pyc' -cf - app formvfx_android.py | tar -C "$STAGE/python" -xf -
+tar -C python --exclude='__pycache__' --exclude='*.pyc' -cf - formvfx | tar -C "$STAGE/python" -xf -
+mkdir -p "$STAGE/python/formvfx_dist" "$STAGE/python/skills"
+tar -C frontend/dist --exclude='*.map' -cf - . | tar -C "$STAGE/python/formvfx_dist" -xf -
+tar -C .claude/skills -cf - . | tar -C "$STAGE/python/skills" -xf -
+
+say "4 of 5: the notices for what the APK carries"
+"$STAGE/venv/bin/python" -m pip install -q --target "$STAGE/site" --no-compile \
+  --platform android_24_arm64_v8a --platform android_23_arm64_v8a --platform android_21_arm64_v8a \
+  --python-version 3.13 --implementation cp --abi cp313 --abi abi3 --only-binary=:all: \
+  --find-links "$STAGE/wheels" --extra-index-url https://chaquo.com/pypi-13.1 \
+  -r backend/requirements_android.txt
+"$STAGE/venv/bin/python" setup/notices_android.py --site "$STAGE/site" --ffmpeg "$STAGE/ffmpeg" --out "$STAGE/python/THIRD-PARTY-NOTICES.txt"
+cp LICENSE NOTICE.md "$STAGE/python/"
+
+say "5 of 5: the APK"
+export ANDROID_SDK_ROOT="$SDK" ANDROID_HOME="$SDK"
+(
+  cd android
+  PATH="$STAGE/venv/bin:$PATH" ./gradlew --no-daemon -q -PformvfxVersion="$VERSION" assembleRelease
+)
+apk="android/app/build/outputs/apk/release/app-release.apk"
+[ -f "$apk" ] || fail "no APK was built"
+mkdir -p release-dist
+cp "$apk" "release-dist/formvfx-$VERSION-android-arm64.apk"
+say "release-dist/formvfx-$VERSION-android-arm64.apk ($(du -h "$apk" | cut -f1))"

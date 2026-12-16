@@ -805,7 +805,7 @@ export class ViewerPanel implements Panel {
       g.fillStyle = `rgb(${bg.map((c) => Math.round(c * 255)).join(',')})`;
       g.fillRect(x0, y0, x1 - x0, y1 - y0);
     }
-    g.strokeStyle = 'rgba(0,0,0,0.6)';
+    g.strokeStyle = this.css('--border-light', '#34333a');
     g.lineWidth = 1;
     g.strokeRect(Math.round(x0) - 0.5, Math.round(y0) - 0.5, Math.round(x1 - x0) + 1, Math.round(y1 - y0) + 1);
     const snap = this.snap;

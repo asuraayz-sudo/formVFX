@@ -303,6 +303,11 @@ export class RenderQueuePanel implements Panel {
         q(n, '.fx-rq-fmt').addEventListener('click', () => void this.ctx.invoke('renderQueue.setColor', { item: id }));
         q(n, '[data-rm]').addEventListener('click', () => void this.ctx.run('renderQueue.remove', { item: id }).then(() => this.load()));
         q(n, '.fx-rq-out').addEventListener('click', async () => {
+          const android = (window as unknown as { FormvfxAndroid?: { share(token: string, path: string, name: string, mime: string): void } }).FormvfxAndroid;
+          if (android && n.dataset.state === 'Done' && n.dataset.out) {
+            android.share('', n.dataset.out, n.dataset.out.split(/[\\/]/).pop() ?? 'render', '');
+            return;
+          }
           const got = await pickFiles({ title: 'Output To', mode: 'save', defaultName: String(x.output && typeof x.output === 'object' ? ((x.output as Record<string, unknown>).path ?? 'render.mp4') : 'render.mp4').split(/[\\/]/).pop() });
           if (got?.[0]) void this.ctx.run('renderQueue.setOutput', { item: id, path: got[0] }).then(() => this.load());
         });
@@ -320,6 +325,9 @@ export class RenderQueuePanel implements Panel {
         setText(q(n, '.fx-rq-fmt'), extra ? `${fmt} (${extra})` : fmt);
         setText(q(n, '.fx-rq-out'), String(out.path ?? (typeof x.output === 'string' ? x.output : undefined) ?? x.output_path ?? 'Not yet specified').split(/[\\/]/).pop() || '');
         setText(q(n, '.fx-rq-state'), String(x.status ?? x.state ?? 'Queued'));
+        const outPath = String(out.path ?? (typeof x.output === 'string' ? x.output : ''));
+        if (n.dataset.out !== outPath) n.dataset.out = outPath;
+        if (n.dataset.state !== String(x.status ?? '')) n.dataset.state = String(x.status ?? '');
         const pct = Number(x.progress ?? 0);
         (q(n, '.fx-rq-prog span') as HTMLElement).style.width = `${Math.round((pct > 1 ? pct : pct * 100))}%`;
         const cb = q<HTMLInputElement>(n, 'input');

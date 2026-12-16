@@ -155,7 +155,7 @@ export class NativeMenus {
       this.owned.clear();
       for (const k of owned) this.owned.add(k);
     } catch {
-      document.documentElement.classList.remove('has-native-menus');
+      this.owned.clear();
     } finally {
       this.building = false;
       if (this.again) {
