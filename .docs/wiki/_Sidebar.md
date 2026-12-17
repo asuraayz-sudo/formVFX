@@ -1,8 +1,23 @@
-- [Home](Home)
-- [Getting Started](Getting-Started)
-- [Manual](Manual)
-- [Agents](Agents)
-- [Architecture](Architecture)
-- [Desktop](Desktop)
-- [Releasing](Releasing)
-- [Parity](Parity)
+**formvfx**
+
+- [[Home]]
+- [[Getting-Started]]
+- [[Architecture]]
+- [[Manual]]
+- [[Parity]]
+
+**Subsystems**
+
+- [[Compositing-Engine]]
+- [[Engine-Service]]
+- [[Interface]]
+- [[Agents-and-MCP]]
+- [[Plug-ins-Recipes-and-Python]]
+- [[Desktop]]
+- [[Android]]
+
+**Operations**
+
+- [[Development-Workflow]]
+- [[Releasing]]
+- [[Troubleshooting]]
