@@ -59,4 +59,4 @@ The title bar's workspace menu switches between Default, Animation, Effects, Tex
 
 Settings > Interface > Language switches the whole interface, effect names included, between 26 languages; English is the default.
 
-The [[Manual]] goes through the rest of the application area by area; [[Architecture]] explains how the parts fit.
+The [[User-Manual]] goes through the rest of the application area by area; [[Architecture]] explains how the parts fit.

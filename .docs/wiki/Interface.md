@@ -40,4 +40,4 @@ Every menu item, button and shortcut runs an engine command by id. The command p
 
 ## Related
 
-[[Architecture]] · [[Engine-Service]] · [[Manual]]
+[[Architecture]] · [[Engine-Service]] · [[User-Manual]]

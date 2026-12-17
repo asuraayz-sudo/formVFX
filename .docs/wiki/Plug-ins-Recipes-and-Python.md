@@ -37,4 +37,4 @@ Plug-ins in the Plug-ins folder load at start; Effect > Load Plug-in... loads on
 
 ## Related
 
-[[Compositing-Engine]] · [[Agents-and-MCP]] · [[Manual]]
+[[Compositing-Engine]] · [[Agents-and-MCP]] · [[Manual-Effects-and-3D]]

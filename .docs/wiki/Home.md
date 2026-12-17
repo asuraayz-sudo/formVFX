@@ -23,7 +23,7 @@ Every action in formvfx is a command with an id, so people and agents use the sa
 
 - New machine or new contributor: [[Getting-Started]]
 - How the parts fit together: [[Architecture]]
-- Using the app: [[Manual]] · [[Parity]]
+- Using the app, the full user manual: [[User-Manual]] · [[Manual-Projects-and-Footage]] · [[Manual-Compositions-and-Layers]] · [[Manual-Animation]] · [[Manual-Text-Shapes-and-Masks]] · [[Manual-Effects-and-3D]] · [[Manual-Roto-Paint-and-Tracking]] · [[Manual-Expressions-and-Scripting]] · [[Manual-Preview-Render-and-Colour]] · [[Manual-Agents-Assistant-and-Comfy]] · [[Manual-Settings-and-Shortcuts]] · [[Manual-Android-and-Touch]] · [[Parity]]
 - Subsystems: [[Compositing-Engine]] · [[Engine-Service]] · [[Interface]] · [[Agents-and-MCP]] · [[Plug-ins-Recipes-and-Python]] · [[Desktop]] · [[Android]]
 - Conventions, CI and branches: [[Development-Workflow]]
 - Building a release: [[Releasing]]
