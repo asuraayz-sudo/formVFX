@@ -565,7 +565,7 @@ dependencies = [
 
 [[package]]
 name = "fvx-core"
-version = "0.82.2"
+version = "0.82.3"
 dependencies = [
  "exr",
  "fancy-regex",

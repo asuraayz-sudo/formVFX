@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.82.3
+
+A fix release that finishes the Discord report.
+
+### Fixed
+
+- Shapes: a Gradient Stroke set to Along Stroke or Across Stroke now runs from start to end with no line, fold or band anywhere. 0.82.2 still showed a pale fold where a segment shorter than the stroke is wide met its neighbours, a flat grey band in very sharp corners, and a closed path's start line off the corner. Now each corner's colour changes along the corner's bisector, a run of short segments or a tight curve folds into one point instead of overlapping, and a closed path's start and end colours meet on one straight line from the outer to the inner corner of its first point. Set Wrap Mode to Mirror with Repetitions 2 for a closed loop with no start line at all.
+
 ## 0.82.2
 
 A small fix release, from a report on Discord.
