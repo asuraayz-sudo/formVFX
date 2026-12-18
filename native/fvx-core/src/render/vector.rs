@@ -11,6 +11,107 @@ pub enum Paint {
     Linear { start: [f64; 2], end: [f64; 2], grad: Gradient },
     Radial { center: [f64; 2], edge: [f64; 2], grad: Gradient },
     Mesh { rect: [f64; 4], cols: usize, rows: usize, colors: Vec<[f32; 4]> },
+    Along { mesh: std::sync::Arc<super::shapeops::ParamMesh>, lut: std::sync::Arc<Vec<[f32; 4]>> },
+}
+
+fn along_pixmap(mesh: &super::shapeops::ParamMesh, lut: &[[f32; 4]], full: &Mat3, w: usize, h: usize, opacity: f32) -> Option<(Pixmap, i64, i64)> {
+    if mesh.tris.is_empty() || lut.is_empty() {
+        return None;
+    }
+    let dv: Vec<[f64; 2]> = mesh.verts.iter().map(|v| full.apply(v[0], v[1])).collect();
+    let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+    for p in &dv {
+        b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])];
+    }
+    let x0 = (b[0].floor() as i64 - 2).max(0);
+    let y0 = (b[1].floor() as i64 - 2).max(0);
+    let x1 = (b[2].ceil() as i64 + 2).min(w as i64);
+    let y1 = (b[3].ceil() as i64 + 2).min(h as i64);
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    let (fw, fh) = ((x1 - x0) as usize, (y1 - y0) as usize);
+    let mut acc = vec![[0.0f32; 2]; fw * fh];
+    let edge = |a: [f64; 2], b: [f64; 2], p: [f64; 2]| (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+    let len = |a: [f64; 2], b: [f64; 2]| (b[0] - a[0]).hypot(b[1] - a[1]).max(1e-9);
+    for t in &mesh.tris {
+        let [a, bb, c] = t.map(|i| {
+            let p = dv[i as usize];
+            [p[0] - x0 as f64, p[1] - y0 as f64]
+        });
+        let [va, vb, vc] = t.map(|i| mesh.vals[i as usize]);
+        let area = edge(a, bb, c);
+        if area.abs() < 1e-12 {
+            continue;
+        }
+        let tx0 = a[0].min(bb[0]).min(c[0]).floor().max(0.0) as usize;
+        let ty0 = a[1].min(bb[1]).min(c[1]).floor().max(0.0) as usize;
+        let tx1 = (a[0].max(bb[0]).max(c[0]).ceil().max(0.0) as usize).min(fw);
+        let ty1 = (a[1].max(bb[1]).max(c[1]).ceil().max(0.0) as usize).min(fh);
+        let alt = [area.abs() / len(bb, c), area.abs() / len(c, a), area.abs() / len(a, bb)];
+        for y in ty0..ty1 {
+            for x in tx0..tx1 {
+                let p = [x as f64 + 0.5, y as f64 + 0.5];
+                let w0 = edge(bb, c, p) / area;
+                let w1 = edge(c, a, p) / area;
+                let w2 = 1.0 - w0 - w1;
+                if w0 >= -1e-6 && w1 >= -1e-6 && w2 >= -1e-6 {
+                    let inside = (w0 * alt[0]).min(w1 * alt[1]).min(w2 * alt[2]);
+                    let k = (inside / 6.0).clamp(1e-3, 1.0) as f32;
+                    let cell = &mut acc[y * fw + x];
+                    cell[0] += k * (w0 * va as f64 + w1 * vb as f64 + w2 * vc as f64) as f32;
+                    cell[1] += k;
+                }
+            }
+        }
+    }
+    let mut val: Vec<f32> = acc.iter().map(|c| if c[1] > 0.0 { c[0] / c[1] } else { f32::NAN }).collect();
+    let reach = u32::MAX - 1;
+    let mut dist = vec![u32::MAX; fw * fh];
+    let mut queue = std::collections::VecDeque::new();
+    for (i, v) in val.iter().enumerate() {
+        if !v.is_nan() {
+            dist[i] = 0;
+            queue.push_back(i);
+        }
+    }
+    while let Some(i) = queue.pop_front() {
+        if dist[i] >= reach {
+            continue;
+        }
+        let (x, y) = (i % fw, i / fw);
+        for (dx, dy) in [(-1i64, 0i64), (1, 0), (0, -1), (0, 1)] {
+            let (nx, ny) = (x as i64 + dx, y as i64 + dy);
+            if nx < 0 || ny < 0 || nx >= fw as i64 || ny >= fh as i64 {
+                continue;
+            }
+            let j = ny as usize * fw + nx as usize;
+            if dist[j] == u32::MAX {
+                dist[j] = dist[i] + 1;
+                val[j] = val[i];
+                queue.push_back(j);
+            }
+        }
+    }
+    let mut pm = Pixmap::new(fw as u32, fh as u32)?;
+    let n = lut.len() - 1;
+    for (px, v) in pm.pixels_mut().iter_mut().zip(&val) {
+        if v.is_nan() {
+            continue;
+        }
+        let f = v.clamp(0.0, 1.0) * n as f32;
+        let i = (f.floor() as usize).min(n.saturating_sub(1));
+        let k = if n == 0 { 0.0 } else { f - i as f32 };
+        let (c0, c1) = (lut[i], lut[(i + 1).min(n)]);
+        let c = [0, 1, 2, 3].map(|j| (c0[j] + (c1[j] - c0[j]) * k).clamp(0.0, 1.0));
+        let a = (c[3] * opacity).clamp(0.0, 1.0);
+        let ab = (a * 255.0 + 0.5) as u8;
+        let q = |v: f32| ((v * a * 255.0 + 0.5) as u8).min(ab);
+        if let Some(p) = tiny_skia::PremultipliedColorU8::from_rgba(q(c[0]), q(c[1]), q(c[2]), ab) {
+            *px = p;
+        }
+    }
+    Some((pm, x0, y0))
 }
 
 fn mesh_pixmap(cols: usize, rows: usize, colors: &[[f32; 4]], opacity: f32) -> Option<Pixmap> {
@@ -71,7 +172,7 @@ impl DrawOp {
                 let s = self.transform.max_scale();
                 width * s * if *join == 0 { miter.max(1.0) } else { 1.0 } / 2.0 + 1.0
             }
-            OpKind::Shaped(spec) => spec.width * self.transform.max_scale() + 1.0,
+            OpKind::Shaped(spec) => spec.width * self.transform.max_scale() * if spec.join == 0 { spec.miter.max(1.0) } else { 1.0 } + 1.0,
             _ => 1.0,
         };
         Some([b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad])
@@ -112,6 +213,10 @@ fn shader(p: &Paint, opacity: f32, local: Transform) -> Option<Shader<'static>> 
             let c = colors.first().copied().unwrap_or([0.0; 4]);
             return shader(&Paint::Solid(c), opacity, local);
         }
+        Paint::Along { lut, .. } => {
+            let c = lut.first().copied().unwrap_or([0.0; 4]);
+            return shader(&Paint::Solid(c), opacity, local);
+        }
     })
 }
 
@@ -140,7 +245,14 @@ pub fn rasterize(ops: &[DrawOp], m: &Mat3, w: usize, h: usize, x0: i64, y0: i64)
             Paint::Mesh { rect, cols, rows, colors } if *cols >= 2 && *rows >= 2 => mesh_pixmap(*cols, *rows, colors, op.opacity).map(|pm| (pm, *rect, *cols, *rows)),
             _ => None,
         };
-        if let Some((pm, r, cols, rows)) = &mesh {
+        let along = match &op.paint {
+            Paint::Along { mesh, lut } => along_pixmap(mesh, lut, &full, w, h, op.opacity),
+            _ => None,
+        };
+        if let Some((pm, ax, ay)) = &along {
+            let Some(inv) = tr.invert() else { continue };
+            paint.shader = tiny_skia::Pattern::new(pm.as_ref(), SpreadMode::Pad, tiny_skia::FilterQuality::Bilinear, 1.0, inv.pre_concat(Transform::from_translate(*ax as f32, *ay as f32)));
+        } else if let Some((pm, r, cols, rows)) = &mesh {
             let (sx, sy) = (((r[2] - r[0]) / (*cols as f64 - 1.0)) as f32, ((r[3] - r[1]) / (*rows as f64 - 1.0)) as f32);
             let local = Transform::from_row(sx, 0.0, 0.0, sy, r[0] as f32 - 0.5 * sx, r[1] as f32 - 0.5 * sy);
             paint.shader = tiny_skia::Pattern::new(pm.as_ref(), SpreadMode::Pad, tiny_skia::FilterQuality::Bilinear, 1.0, local);
