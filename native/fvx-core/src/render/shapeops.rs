@@ -765,125 +765,142 @@ fn outline(spec: &StrokeSpec, line: &Line, a: f64, b: f64, whole_loop: bool, out
     }
 }
 
+pub type AlongQuad = ([[f64; 2]; 4], [f32; 4]);
+
 #[derive(Clone, Debug, Default)]
-pub struct ParamMesh {
-    pub verts: Vec<[f64; 2]>,
-    pub vals: Vec<f32>,
-    pub tris: Vec<[u32; 3]>,
+pub struct AlongField {
+    pub quads: Vec<AlongQuad>,
 }
 
-impl ParamMesh {
-    fn fan(&mut self, v: &[([f64; 2], f64)]) {
-        if v.len() < 3 {
-            return;
-        }
-        let base = self.verts.len() as u32;
-        for (p, u) in v {
-            self.verts.push(*p);
-            self.vals.push(*u as f32);
-        }
-        for k in 1..v.len() as u32 - 1 {
-            self.tris.push([base, base + k, base + k + 1]);
-        }
-    }
+struct Rung {
+    pt: [f64; 2],
+    first: usize,
+    last: usize,
 }
 
-#[derive(Clone, Copy)]
-struct Rib {
-    l: ([f64; 2], f64),
-    r: ([f64; 2], f64),
+fn cross2(a: [f64; 2], b: [f64; 2]) -> f64 {
+    a[0] * b[1] - a[1] * b[0]
 }
 
-/// The colour coordinate of a gradient along or across a stroke, as a triangle mesh over the whole centre line: arc length along it, or the signed distance from it, interpolated linearly inside each triangle. The segments meet on the join's bisector, so the value never jumps at a corner.
-pub fn param_mesh(path: &BezPath, spec: &StrokeSpec, g: &AlongGrad, mesh: &mut ParamMesh) {
+/// The colour coordinate of a gradient along or across a stroke as quads that tile the stroke once, for `vector::along_pixmap`. On each side every vertex has a rung from the centre line to its miter point, on the corner's bisector; neighbouring segments share that rung, so the value is the same on both sides of it. A segment too short for the width reverses its offset edge; its two rungs then merge into one at the crossing of the neighbouring offset lines (repeatedly, so a run of short segments or a tight curve collapses to one point), so the quads never fold or overlap.
+pub fn along_quads(path: &BezPath, spec: &StrokeSpec, across: bool, field: &mut AlongField) {
     let Some(line) = Line::of(path) else { return };
     let total = line.total;
     let half = |s: f64| half_at(spec, total, line.closed, s).max(1e-3);
     let big = line.cum.iter().map(|s| half_at(spec, total, line.closed, *s)).fold(0.0, f64::max) + 2.0;
-    let mut vx: Vec<([f64; 2], f64)> = vec![];
+    let mut p: Vec<[f64; 2]> = vec![];
+    let mut s: Vec<f64> = vec![];
     for &i in &line.corners {
-        let p = line.pts[i];
-        if vx.last().is_none_or(|q| (q.0[0] - p[0]).hypot(q.0[1] - p[1]) > 1e-9) {
-            vx.push((p, line.cum[i]));
+        let q = line.pts[i];
+        if p.last().is_none_or(|r| (r[0] - q[0]).hypot(r[1] - q[1]) > 1e-9) {
+            p.push(q);
+            s.push(line.cum[i]);
         }
     }
-    let closed = line.closed && vx.len() > 3;
+    let closed = line.closed && p.len() > 3;
     if closed {
-        vx.pop();
+        p.pop();
+        s.pop();
     }
-    let m = vx.len();
-    if m < 2 {
+    let n = p.len();
+    if n < 2 {
         return;
     }
-    let nseg = if closed { m } else { m - 1 };
-    let seg_t: Vec<[f64; 2]> = (0..nseg).map(|j| unit([vx[(j + 1) % m].0[0] - vx[j].0[0], vx[(j + 1) % m].0[1] - vx[j].0[1]]).unwrap_or([1.0, 0.0])).collect();
-    let seg_len: Vec<f64> = (0..nseg).map(|j| (vx[(j + 1) % m].0[0] - vx[j].0[0]).hypot(vx[(j + 1) % m].0[1] - vx[j].0[1])).collect();
-    let val = |s: f64, lat: f64, h: f64| if g.across { 0.5 + 0.5 * lat / h } else { s / total };
-    let rib = |c: [f64; 2], t: [f64; 2], s: f64, h: f64| Rib { l: (off(c, t, big), val(s, big, h)), r: (off(c, t, -big), val(s, -big, h)) };
-    let mut starts = vec![None; m];
-    let mut ends = vec![None; m];
-    for k in 0..m {
-        let (c, s) = vx[k];
-        let h = half(s);
-        let s_in = if closed && k == 0 { total } else { s };
-        let tin = if k > 0 { Some(seg_t[k - 1]) } else if closed { Some(seg_t[m - 1]) } else { None };
-        let tout = (k < nseg).then(|| seg_t[k]);
-        match (tin, tout) {
-            (Some(t0), Some(t1)) => {
-                let (ang, sd) = turn(t0, t1);
-                if ang.abs() < 1e-6 {
-                    ends[k] = Some(rib(c, t0, s_in, h));
-                    starts[k] = Some(rib(c, t1, s, h));
-                    continue;
-                }
-                let lin = if k > 0 { seg_len[k - 1] } else { seg_len[m - 1] };
-                let ha = ang.abs() / 2.0;
-                let bis = unit([t1[0] - t0[0], t1[1] - t0[1]]).unwrap_or([-t0[0], -t0[1]]);
-                let d = (big / ha.cos().max(1e-9)).min(lin.min(seg_len[k]) / ha.sin().max(1e-9));
-                let mp = [c[0] + bis[0] * d, c[1] + bis[1] * d];
-                let lat_m = -sd * d * ha.cos();
-                let (oe, os) = (off(c, t0, sd * big), off(c, t1, sd * big));
-                let side = |o: [f64; 2], sv: f64| {
-                    let (outer, inner) = ((o, val(sv, sd * big, h)), (mp, val(sv, lat_m, h)));
-                    if sd > 0.0 { Rib { l: outer, r: inner } } else { Rib { l: inner, r: outer } }
+    let m = if closed { n } else { n - 1 };
+    let t: Vec<[f64; 2]> = (0..m).map(|j| unit([p[(j + 1) % n][0] - p[j][0], p[(j + 1) % n][1] - p[j][1]]).unwrap_or([1.0, 0.0])).collect();
+    let nr: Vec<[f64; 2]> = t.iter().map(|d| [d[1], -d[0]]).collect();
+    let val = |sv: f64, lat: f64| (if across { 0.5 + 0.5 * lat / half(sv) } else { sv / total }) as f32;
+    const CAP: f64 = 16.0;
+    for sg in [1.0, -1.0] {
+        let mut rungs: Vec<Rung> = (0..n)
+            .map(|i| {
+                let v = if !closed && i == 0 {
+                    nr[0]
+                } else if !closed && i == n - 1 {
+                    nr[m - 1]
+                } else {
+                    let (n0, n1) = (nr[(i + m - 1) % m], nr[i % m]);
+                    let k = (1.0 + n0[0] * n1[0] + n0[1] * n1[1]).max(1e-12);
+                    let v = [(n0[0] + n1[0]) / k, (n0[1] + n1[1]) / k];
+                    let l = v[0].hypot(v[1]);
+                    if l < 1e-9 {
+                        let d = t[(i + m - 1) % m];
+                        [d[0] * CAP * sg, d[1] * CAP * sg]
+                    } else if l > CAP {
+                        [v[0] / l * CAP, v[1] / l * CAP]
+                    } else {
+                        v
+                    }
                 };
-                ends[k] = Some(side(oe, s_in));
-                starts[k] = Some(side(os, s));
-                let ctr = (c, val(s_in, 0.0, h));
-                let outer = |p: [f64; 2]| (p, val(s_in, sd * big, h));
-                let mut fan = vec![ctr, outer(oe)];
-                match (spec.join, miter_tip(c, t0, t1, sd * big, ang, spec.miter)) {
-                    (0, Some(tip)) => fan.push(outer(tip)),
-                    _ => {
-                        let mut arc = vec![];
-                        arc_to(c, [sd * t0[1], -sd * t0[0]], ang, big, &mut arc);
-                        fan.extend(arc.into_iter().map(outer));
+                Rung { pt: [p[i][0] + sg * big * v[0], p[i][1] + sg * big * v[1]], first: i, last: i }
+            })
+            .collect();
+        let edge_pt = |j: usize| [p[j][0] + sg * big * nr[j][0], p[j][1] + sg * big * nr[j][1]];
+        let mut a = 0;
+        let mut guard = 0;
+        while a + 1 < rungs.len() && guard < 1_000_000 {
+            guard += 1;
+            let j = rungs[a].last;
+            let d = [rungs[a + 1].pt[0] - rungs[a].pt[0], rungs[a + 1].pt[1] - rungs[a].pt[1]];
+            if d[0] * t[j][0] + d[1] * t[j][1] > 1e-9 {
+                a += 1;
+                continue;
+            }
+            let (f, l) = (rungs[a].first, rungs[a + 1].last);
+            let mid = [(rungs[a].pt[0] + rungs[a + 1].pt[0]) / 2.0, (rungs[a].pt[1] + rungs[a + 1].pt[1]) / 2.0];
+            let prev = (f > 0).then(|| f - 1);
+            let next = (l < m).then_some(l);
+            let x = match (prev, next) {
+                (Some(j1), Some(j2)) => {
+                    let (p1, p2) = (edge_pt(j1), edge_pt(j2));
+                    let den = cross2(t[j1], t[j2]);
+                    if den.abs() < 1e-9 {
+                        mid
+                    } else {
+                        let k = cross2([p2[0] - p1[0], p2[1] - p1[1]], t[j2]) / den;
+                        [p1[0] + t[j1][0] * k, p1[1] + t[j1][1] * k]
                     }
                 }
-                fan.push(outer(os));
-                mesh.fan(&fan);
-                let inner = (mp, val(s_in, lat_m, h));
-                mesh.fan(&[ctr, outer(os), inner]);
-                mesh.fan(&[ctr, inner, outer(oe)]);
-            }
-            (None, Some(t1)) => {
-                let r = rib(c, t1, s, h);
-                let back = |p: [f64; 2]| [p[0] - t1[0] * big, p[1] - t1[1] * big];
-                mesh.fan(&[(back(r.l.0), r.l.1), r.l, r.r, (back(r.r.0), r.r.1)]);
-                starts[k] = Some(r);
-            }
-            (Some(t0), None) => {
-                let r = rib(c, t0, s_in, h);
-                let ahead = |p: [f64; 2]| [p[0] + t0[0] * big, p[1] + t0[1] * big];
-                mesh.fan(&[r.l, (ahead(r.l.0), r.l.1), (ahead(r.r.0), r.r.1), r.r]);
-                ends[k] = Some(r);
-            }
-            (None, None) => {}
+                (None, Some(j2)) => [p[f][0] + sg * big * nr[j2][0], p[f][1] + sg * big * nr[j2][1]],
+                (Some(j1), None) => [p[l][0] + sg * big * nr[j1][0], p[l][1] + sg * big * nr[j1][1]],
+                (None, None) => mid,
+            };
+            let c = [(p[f][0] + p[l][0]) / 2.0, (p[f][1] + p[l][1]) / 2.0];
+            let dx = [x[0] - c[0], x[1] - c[1]];
+            let dl = dx[0].hypot(dx[1]);
+            let x = if dl > CAP * big { [c[0] + dx[0] / dl * CAP * big, c[1] + dx[1] / dl * CAP * big] } else { x };
+            rungs[a] = Rung { pt: x, first: f, last: l };
+            rungs.remove(a + 1);
+            a = a.saturating_sub(1);
         }
-    }
-    for j in 0..nseg {
-        if let (Some(a), Some(b)) = (starts[j], ends[(j + 1) % m]) {
-            mesh.fan(&[a.l, b.l, b.r, a.r]);
+        let mut owner = vec![0; n];
+        for (k, r) in rungs.iter().enumerate() {
+            for o in owner.iter_mut().take(r.last + 1).skip(r.first) {
+                *o = k;
+            }
+        }
+        let rung_s = |k: usize, closing: bool| {
+            let r = &rungs[k];
+            let mean = (s[r.first] + s[r.last]) / 2.0;
+            if closing && r.first == 0 { mean + total } else { mean }
+        };
+        for j in 0..m {
+            let (i0, i1) = (j, (j + 1) % n);
+            let closing = closed && j == m - 1;
+            let (sa, sb) = (s[j], if closing { total } else { s[j + 1] });
+            let (ra, rb) = (owner[i0], owner[i1]);
+            let (san, sbn) = (rung_s(ra, false), rung_s(rb, closing));
+            field.quads.push(([p[i0], p[i1], rungs[rb].pt, rungs[ra].pt], [val(sa, 0.0), val(sb, 0.0), val(sbn, sg * big), val(san, sg * big)]));
+        }
+        if !closed {
+            let (t0, t1) = (t[0], t[m - 1]);
+            let (r0, r1) = (owner[0], owner[n - 1]);
+            let (o0, o1) = (rungs[r0].pt, rungs[r1].pt);
+            let (s0, s1) = (rung_s(r0, false), rung_s(r1, false));
+            let back = |q: [f64; 2]| [q[0] - t0[0] * big, q[1] - t0[1] * big];
+            let ahead = |q: [f64; 2]| [q[0] + t1[0] * big, q[1] + t1[1] * big];
+            field.quads.push(([back(p[0]), p[0], o0, back(o0)], [val(0.0, 0.0), val(0.0, 0.0), val(s0, sg * big), val(s0, sg * big)]));
+            field.quads.push(([p[n - 1], ahead(p[n - 1]), ahead(o1), o1], [val(total, 0.0), val(total, 0.0), val(s1, sg * big), val(s1, sg * big)]));
         }
     }
 }

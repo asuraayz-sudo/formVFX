@@ -398,13 +398,13 @@ fn expand_shaped(op: DrawOp) -> Vec<DrawOp> {
     }
     let paint = match &spec.along {
         Some(g) => {
-            let mut mesh = shapeops::ParamMesh::default();
+            let mut field = shapeops::AlongField::default();
             for p in &op.paths {
-                shapeops::param_mesh(p, spec, g, &mut mesh);
+                shapeops::along_quads(p, spec, g.across, &mut field);
             }
             const N: usize = 1024;
             let lut: Vec<[f32; 4]> = (0..N).map(|i| g.map.color(&g.grad, i as f64 / (N - 1) as f64).map(|v| v as f32)).collect();
-            Paint::Along { mesh: Arc::new(mesh), lut: Arc::new(lut) }
+            Paint::Along { field: Arc::new(field), lut: Arc::new(lut) }
         }
         None => op.paint.clone(),
     };

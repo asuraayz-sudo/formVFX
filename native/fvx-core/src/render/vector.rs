@@ -11,61 +11,72 @@ pub enum Paint {
     Linear { start: [f64; 2], end: [f64; 2], grad: Gradient },
     Radial { center: [f64; 2], edge: [f64; 2], grad: Gradient },
     Mesh { rect: [f64; 4], cols: usize, rows: usize, colors: Vec<[f32; 4]> },
-    Along { mesh: std::sync::Arc<super::shapeops::ParamMesh>, lut: std::sync::Arc<Vec<[f32; 4]>> },
+    Along { field: std::sync::Arc<super::shapeops::AlongField>, lut: std::sync::Arc<Vec<[f32; 4]>> },
 }
 
-fn along_pixmap(mesh: &super::shapeops::ParamMesh, lut: &[[f32; 4]], full: &Mat3, w: usize, h: usize, opacity: f32) -> Option<(Pixmap, i64, i64)> {
-    if mesh.tris.is_empty() || lut.is_empty() {
+fn inv_bilinear(q: &[[f64; 2]; 4], p: [f64; 2]) -> Option<(f64, f64)> {
+    let cr = |a: [f64; 2], b: [f64; 2]| a[0] * b[1] - a[1] * b[0];
+    let [a, b, c, d] = *q;
+    let e = [b[0] - a[0], b[1] - a[1]];
+    let f = [d[0] - a[0], d[1] - a[1]];
+    let g = [a[0] - b[0] + c[0] - d[0], a[1] - b[1] + c[1] - d[1]];
+    let h = [p[0] - a[0], p[1] - a[1]];
+    let (k2, k1, k0) = (cr(g, f), cr(e, f) + cr(h, g), cr(h, e));
+    let inside = |x: f64| (-1e-6..=1.0 + 1e-6).contains(&x);
+    let pick = |v: f64| {
+        let ex = [e[0] + g[0] * v, e[1] + g[1] * v];
+        let den = ex[0] * ex[0] + ex[1] * ex[1];
+        if den < 1e-18 || !inside(v) {
+            return None;
+        }
+        let u = ((h[0] - f[0] * v) * ex[0] + (h[1] - f[1] * v) * ex[1]) / den;
+        inside(u).then_some((u.clamp(0.0, 1.0), v.clamp(0.0, 1.0)))
+    };
+    if k2.abs() < 1e-9 {
+        if k1.abs() < 1e-18 {
+            return None;
+        }
+        return pick(-k0 / k1);
+    }
+    let disc = k1 * k1 - 4.0 * k0 * k2;
+    if disc < 0.0 {
         return None;
     }
-    let dv: Vec<[f64; 2]> = mesh.verts.iter().map(|v| full.apply(v[0], v[1])).collect();
-    let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-    for p in &dv {
-        b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])];
+    let r = disc.sqrt();
+    pick((-k1 - r) / (2.0 * k2)).or_else(|| pick((-k1 + r) / (2.0 * k2)))
+}
+
+fn along_pixmap(field: &super::shapeops::AlongField, lut: &[[f32; 4]], full: &Mat3, w: usize, h: usize, opacity: f32) -> Option<(Pixmap, i64, i64)> {
+    if field.quads.is_empty() || lut.is_empty() || w == 0 || h == 0 {
+        return None;
     }
-    let x0 = (b[0].floor() as i64 - 2).max(0);
-    let y0 = (b[1].floor() as i64 - 2).max(0);
-    let x1 = (b[2].ceil() as i64 + 2).min(w as i64);
-    let y1 = (b[3].ceil() as i64 + 2).min(h as i64);
+    let quads: Vec<([[f64; 2]; 4], [f32; 4])> = field.quads.iter().map(|(q, v)| (q.map(|p| full.apply(p[0], p[1])), *v)).collect();
+    let rect = |q: &[[f64; 2]; 4]| {
+        let lo = |k: usize| q.iter().map(|p| p[k]).fold(f64::MAX, f64::min);
+        let hi = |k: usize| q.iter().map(|p| p[k]).fold(f64::MIN, f64::max);
+        [(lo(0).floor() - 1.0).clamp(0.0, w as f64) as usize, (lo(1).floor() - 1.0).clamp(0.0, h as f64) as usize, (hi(0).ceil() + 1.0).clamp(0.0, w as f64) as usize, (hi(1).ceil() + 1.0).clamp(0.0, h as f64) as usize]
+    };
+    let rects: Vec<[usize; 4]> = quads.iter().map(|(q, _)| rect(q)).collect();
+    let x0 = rects.iter().map(|r| r[0]).min()?;
+    let y0 = rects.iter().map(|r| r[1]).min()?;
+    let x1 = rects.iter().map(|r| r[2]).max()?;
+    let y1 = rects.iter().map(|r| r[3]).max()?;
     if x1 <= x0 || y1 <= y0 {
         return None;
     }
-    let (fw, fh) = ((x1 - x0) as usize, (y1 - y0) as usize);
-    let mut acc = vec![[0.0f32; 2]; fw * fh];
-    let edge = |a: [f64; 2], b: [f64; 2], p: [f64; 2]| (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
-    let len = |a: [f64; 2], b: [f64; 2]| (b[0] - a[0]).hypot(b[1] - a[1]).max(1e-9);
-    for t in &mesh.tris {
-        let [a, bb, c] = t.map(|i| {
-            let p = dv[i as usize];
-            [p[0] - x0 as f64, p[1] - y0 as f64]
-        });
-        let [va, vb, vc] = t.map(|i| mesh.vals[i as usize]);
-        let area = edge(a, bb, c);
-        if area.abs() < 1e-12 {
-            continue;
-        }
-        let tx0 = a[0].min(bb[0]).min(c[0]).floor().max(0.0) as usize;
-        let ty0 = a[1].min(bb[1]).min(c[1]).floor().max(0.0) as usize;
-        let tx1 = (a[0].max(bb[0]).max(c[0]).ceil().max(0.0) as usize).min(fw);
-        let ty1 = (a[1].max(bb[1]).max(c[1]).ceil().max(0.0) as usize).min(fh);
-        let alt = [area.abs() / len(bb, c), area.abs() / len(c, a), area.abs() / len(a, bb)];
-        for y in ty0..ty1 {
-            for x in tx0..tx1 {
-                let p = [x as f64 + 0.5, y as f64 + 0.5];
-                let w0 = edge(bb, c, p) / area;
-                let w1 = edge(c, a, p) / area;
-                let w2 = 1.0 - w0 - w1;
-                if w0 >= -1e-6 && w1 >= -1e-6 && w2 >= -1e-6 {
-                    let inside = (w0 * alt[0]).min(w1 * alt[1]).min(w2 * alt[2]);
-                    let k = (inside / 6.0).clamp(1e-3, 1.0) as f32;
-                    let cell = &mut acc[y * fw + x];
-                    cell[0] += k * (w0 * va as f64 + w1 * vb as f64 + w2 * vc as f64) as f32;
-                    cell[1] += k;
+    let (fw, fh) = (x1 - x0, y1 - y0);
+    let mut val = vec![f32::NAN; fw * fh];
+    for ((q, v), r) in quads.iter().zip(&rects) {
+        for y in r[1]..r[3] {
+            for x in r[0]..r[2] {
+                if let Some((u, t)) = inv_bilinear(q, [x as f64 + 0.5, y as f64 + 0.5]) {
+                    let (u, t) = (u as f32, t as f32);
+                    val[(y - y0) * fw + (x - x0)] = (1.0 - u) * (1.0 - t) * v[0] + u * (1.0 - t) * v[1] + u * t * v[2] + (1.0 - u) * t * v[3];
                 }
             }
         }
     }
-    let mut val: Vec<f32> = acc.iter().map(|c| if c[1] > 0.0 { c[0] / c[1] } else { f32::NAN }).collect();
+    let (x0, y0) = (x0 as i64, y0 as i64);
     let reach = u32::MAX - 1;
     let mut dist = vec![u32::MAX; fw * fh];
     let mut queue = std::collections::VecDeque::new();
@@ -246,7 +257,7 @@ pub fn rasterize(ops: &[DrawOp], m: &Mat3, w: usize, h: usize, x0: i64, y0: i64)
             _ => None,
         };
         let along = match &op.paint {
-            Paint::Along { mesh, lut } => along_pixmap(mesh, lut, &full, w, h, op.opacity),
+            Paint::Along { field, lut } => along_pixmap(field, lut, &full, w, h, op.opacity),
             _ => None,
         };
         if let Some((pm, ax, ay)) = &along {
