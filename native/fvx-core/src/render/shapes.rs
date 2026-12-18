@@ -198,6 +198,8 @@ fn walk(c: &Ctx, contents: &Group, m: Mat3, opacity: f64) -> Out {
                     let spec = shapeops::StrokeSpec {
                         width: c.f(item, "width", 2.0) * scale,
                         cap: c.e(item, "cap"),
+                        join: c.e(item, "join"),
+                        miter: c.f(item, "miter", 4.0),
                         taper: taper.unwrap_or_else(shapeops::Taper::plain),
                         wave: wave.unwrap_or(shapeops::WaveSpec { amount: 0.0, cycles_units: false, wavelength: 20.0, cycles: 10.0, phase: 0.0 }),
                         dashes,
@@ -390,25 +392,23 @@ pub fn shape_ops(ev: &Eval, layer: &Layer) -> Vec<DrawOp> {
 
 fn expand_shaped(op: DrawOp) -> Vec<DrawOp> {
     let OpKind::Shaped(spec) = &op.kind else { return vec![op] };
-    let mut plain = vec![];
-    let mut by: std::collections::BTreeMap<[u8; 4], Vec<BezPath>> = std::collections::BTreeMap::new();
-    for p in &op.paths {
-        for (col, poly) in shapeops::shaped(p, spec) {
-            match col {
-                None => plain.push(poly),
-                Some(c) => by.entry(c.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)).or_default().push(poly),
+    let paths: Vec<BezPath> = op.paths.iter().flat_map(|p| shapeops::shaped(p, spec)).collect();
+    if paths.is_empty() {
+        return vec![];
+    }
+    let paint = match &spec.along {
+        Some(g) => {
+            let mut field = shapeops::AlongField::default();
+            for p in &op.paths {
+                shapeops::along_quads(p, spec, g.across, &mut field);
             }
+            const N: usize = 1024;
+            let lut: Vec<[f32; 4]> = (0..N).map(|i| g.map.color(&g.grad, i as f64 / (N - 1) as f64).map(|v| v as f32)).collect();
+            Paint::Along { field: Arc::new(field), lut: Arc::new(lut) }
         }
-    }
-    let mk = |paths: Vec<BezPath>, paint: Paint| DrawOp { paths, paint, opacity: op.opacity, kind: OpKind::Fill { even_odd: false }, transform: op.transform, surf: op.surf.clone() };
-    let mut v = vec![];
-    if !plain.is_empty() {
-        v.push(mk(plain, op.paint.clone()));
-    }
-    for (k, polys) in by {
-        v.push(mk(polys, Paint::Solid(k.map(|x| x as f32 / 255.0))));
-    }
-    v
+        None => op.paint.clone(),
+    };
+    vec![DrawOp { paths, paint, opacity: op.opacity, kind: OpKind::Fill { even_odd: false }, transform: op.transform, surf: op.surf.clone() }]
 }
 
 pub fn shape_paths(ev: &Eval, layer: &Layer) -> Vec<(u64, BezPath)> {

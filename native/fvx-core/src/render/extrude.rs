@@ -72,6 +72,7 @@ fn paint_color(p: &Paint) -> [f64; 4] {
     match p {
         Paint::Solid(c) => [c[0] as f64, c[1] as f64, c[2] as f64, c[3] as f64],
         Paint::Linear { grad, .. } | Paint::Radial { grad, .. } => grad.stops.first().map(|s| s.color).unwrap_or([1.0; 4]),
+        Paint::Along { lut, .. } => lut.get(lut.len() / 2).map(|c| c.map(|v| v as f64)).unwrap_or([1.0; 4]),
         Paint::Mesh { colors, .. } => {
             let k = 1.0 / colors.len().max(1) as f64;
             colors.iter().fold([0.0; 4], |a, c| [a[0] + c[0] as f64 * k, a[1] + c[1] as f64 * k, a[2] + c[2] as f64 * k, a[3] + c[3] as f64 * k])
