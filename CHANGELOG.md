@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.82.2
+
+A small fix release, from a report on Discord.
+
+### Fixed
+
+- Shapes: a thick Gradient Stroke set to Along Stroke or Across Stroke is now one continuous shape. Before, it broke at every vertex: the outside of each corner was cut off, square pieces stuck out on the inside, the gradient stepped at the corners, the overlaps showed as lighter stripes below 100% opacity, and Line Join and Miter Limit did nothing. Now the corners follow Line Join (Miter up to the Miter Limit, Round or Bevel), the ends follow Line Cap, and the gradient runs smoothly by distance along the path, also round closed paths, curves and sharp turns. Tapered and wavy strokes get the same corners. The viewer and the Render Queue draw it the same.
+
 ## 0.82.1
 
 A small fix release.
