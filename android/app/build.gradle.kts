@@ -22,7 +22,7 @@ android {
 
     defaultConfig {
         applicationId = "ai.nodemode.formvfx"
-        minSdk = 34
+        minSdk = 31
         targetSdk = 35
         versionCode = numbers[0] * 1_000_000 + numbers[1] * 1_000 + numbers[2]
         versionName = appVersion

@@ -1,0 +1,52 @@
+name: android
+
+on:
+  push:
+    branches: [android12]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - name: Android SDK and NDK
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$MANAGER"
+          yes | "$MANAGER" --licenses >/dev/null 2>&1 || true
+          "$MANAGER" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools" "ndk;28.2.13676358" | tail -5
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$SDK/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "$SDK/build-tools/35.0.0" >> "$GITHUB_PATH"
+      - name: Build APK
+        run: setup/build_android 0.82.3-android12
+      - name: Inspect APK
+        run: |
+          APK="release-dist/formvfx-0.82.3-android12-android-arm64.apk"
+          aapt2 dump badging "$APK" | grep -E "^(package|sdkVersion|targetSdkVersion|native-code)"
+          sha256sum "$APK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: formvfx-android12-apk
+          path: release-dist/formvfx-0.82.3-android12-android-arm64.apk
+          if-no-files-found: error
+          compression-level: 0

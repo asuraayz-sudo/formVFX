@@ -38,5 +38,5 @@ It needs Java 17 or newer, the Android SDK (`ANDROID_SDK_ROOT`), Node 22, Python
 
 ## Requirements
 
-- Android 14 (API 34) or newer, 64-bit Arm (`arm64-v8a`).
+- Android 12 (API 31) or newer, 64-bit Arm (`arm64-v8a`).
 - Android System WebView recent enough to run start-of-document scripts. An older one gets a message asking to update it.

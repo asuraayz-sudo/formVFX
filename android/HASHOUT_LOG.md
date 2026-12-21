@@ -6,7 +6,7 @@ Living log for the Android shell, _v0.82.0. The Kotlin carries no comments; the 
 
 ```
 settings.gradle.kts, build.gradle.kts   one app module; AGP 8.13.2, Kotlin 2.2.21, Chaquopy 17.2.0, Gradle 8.14.3
-app/build.gradle.kts                    version from src-tauri/tauri.conf.json or -PformvfxVersion, minSdk 34, arm64-v8a, signing, chaquopy
+app/build.gradle.kts                    version from src-tauri/tauri.conf.json or -PformvfxVersion, minSdk 31, arm64-v8a, signing, chaquopy
 app/src/main/AndroidManifest.xml        one activity, project VIEW filter, FileProvider for Formvfx/, loopback-only cleartext
 app/src/main/java/ai/nodemode/formvfx/  FormvfxApp (owns Engine), Engine, MainActivity (WebView, platform, share bridge), Files
 staged/                                 written by setup/build_android, never committed: python sources, wheels, venv, site
