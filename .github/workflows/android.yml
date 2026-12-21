@@ -37,6 +37,28 @@ jobs:
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "NDK_HOME=$SDK/ndk/28.2.13676358" >> "$GITHUB_ENV"
           echo "$SDK/build-tools/35.0.0" >> "$GITHUB_PATH"
+      - name: Gradle Maven Central mirror
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/mirror.gradle" <<'EOF'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def redirect = { repo ->
+              if (repo instanceof MavenArtifactRepository) {
+                  def url = repo.url.toString()
+                  if (url.startsWith('https://repo.maven.apache.org/maven2') || url.startsWith('https://repo1.maven.org/maven2')) {
+                      repo.url = mirror
+                  }
+              }
+          }
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories.all { redirect(it) }
+              settings.dependencyResolutionManagement.repositories.all { redirect(it) }
+          }
+          allprojects {
+              buildscript.repositories.all { redirect(it) }
+              repositories.all { redirect(it) }
+          }
+          EOF
       - name: Build APK
         run: setup/build_android 0.82.3-android12
       - name: Inspect APK

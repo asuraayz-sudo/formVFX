@@ -47,14 +47,27 @@ def core_version() -> str:
 
 
 def fetch(url: str, tries: int = 6) -> bytes:
-    for attempt in range(tries):
-        try:
-            with urllib.request.urlopen(url, timeout=300) as response:
-                return response.read()
-        except urllib.error.HTTPError as err:
-            if err.code not in (429, 500, 502, 503, 504) or attempt == tries - 1:
-                raise
-            time.sleep(15 * (attempt + 1))
+    sources = [url]
+    central = "https://repo.maven.apache.org/maven2/"
+    if url.startswith(central):
+        sources.append("https://maven-central.storage-download.googleapis.com/maven2/" + url[len(central):])
+    last = None
+    for source in sources:
+        for attempt in range(tries):
+            try:
+                with urllib.request.urlopen(source, timeout=300) as response:
+                    return response.read()
+            except urllib.error.HTTPError as err:
+                last = err
+                if err.code not in (429, 500, 502, 503, 504) or attempt == tries - 1:
+                    break
+                time.sleep(15 * (attempt + 1))
+        else:
+            continue
+        if last is not None and last.code not in (429, 500, 502, 503, 504):
+            raise last
+    if last is not None:
+        raise last
     raise SystemExit(f"could not fetch {url}")
 
 
